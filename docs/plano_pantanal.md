@@ -96,6 +96,11 @@ Decisões de integração desta fase, que valem como contrato daqui para a frent
   saiu do dado e foi para o asset, onde moram as dimensões de prop; `PropSpawn.height_offset_m` agora é 0.
 - **Dados novos:** `wading.deep_sway_mult` 1,5 e `aim_sway_deg` 0,5 na raiz de `hazards.json`.
 - **Sons dos perigos são `LAZY_IDS`** do `SynthWorld` (nada sintetizado no `_ready`, §7.8 preservada).
+- **Corrigido na 0.9.14 (fora da F2):** os quatro sons entraram na F2 apenas sintetizados, porque o
+  `CLAUDE.md` dizia "arte 100% procedural, nenhum binário externo" — regra que nunca valeu para áudio,
+  já que os 48 MP3 da biblioteca vêm do ElevenLabs. O dono fixou a regra: **todo som vem do MCP
+  ElevenLabs**, a síntese é só fallback. Os quatro agora têm MP3 gravado e entrada em
+  `sfx_prompts.json`; `CLAUDE.md` e o perfil do `art-director` foram acertados.
 
 Resíduos:
 - **Ninguém mediu na Web de novo.** `load_ab.py --throttle=4` não rodou nesta fase; a etapa de carga
@@ -104,7 +109,7 @@ Resíduos:
   Como ela custa 0 ms, não dá para ver — mas o certo é declará-la.
 - **O minimapa pinta a lama pelo mapa, sem olhar o contrato.** Numa horda sobre o Pantanal (contrato sem
   `hazards`) a lama apareceria no minimapa sem fazer efeito.
-- **Som e partícula nunca foram ouvidos nem vistos em movimento.** Os assets existem e o código os protege
+- **Som e partícula nunca foram ouvidos nem vistos em movimento** (nem depois da troca por gravação na 0.9.14). Os assets existem e o código os protege
   com `has_sound`/`ResourceLoader.exists`, mas o respingo, o barro e a nuvem só foram conferidos como cena,
   não em jogo.
 - **As pontas da pinguela ainda podem dar lama:** a `MudZone` de raio 9 cobre os barrancos das duas margens.

@@ -5,7 +5,7 @@ extends Node
 
 const TestCase := preload("res://tests/lib/test_case.gd")
 
-const WATCHDOG_S: float = 90.0   # 0.9.13: the suite passed 50 s (637 tests); the old 60 s left no margin
+const WATCHDOG_S: float = 180.0   # 0.9.14: medido A/B no mesmo disco, 637 testes levam ~66 s local e ~95 s na arvore do OneDrive; isto so protege contra travamento
 const UNIT_DIR: String = "res://tests/unit"
 
 var _totals: Dictionary = {}

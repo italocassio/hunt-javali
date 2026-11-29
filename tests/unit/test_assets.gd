@@ -81,7 +81,10 @@ const SFX_IDS: Array[StringName] = [
 	&"dog_bark", &"dog_growl", &"dog_yelp", &"dog_whine",
 	&"bait_drop", &"amb_cerrado_loop", &"amb_wind_loop", &"victory_sting", &"defeat_sting",
 	&"ui_click", &"ui_buy", &"ui_error", &"ui_coin",
+	&"water_splash", &"mud_step", &"sting_hit", &"wasp_swarm",
 ]
+## Ids played with Sfx.play_loop instead of Sfx.play.
+const LOOP_SFX_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop", &"wasp_swarm"]
 
 const THEME_VARIATIONS: Dictionary = {
 	&"TitleLabel": "Label", &"HeaderLabel": "Label", &"MoneyLabel": "Label", &"GoldLabel": "Label",
@@ -1202,7 +1205,7 @@ func test_sfx_calls_do_not_error() -> void:
 	expect_errors()   # the unknown id is allowed to warn once
 	var mark: int = error_mark()
 	for id: StringName in SFX_IDS:
-		if String(id).ends_with("_loop"):
+		if LOOP_SFX_IDS.has(id):
 			Sfx.play_loop(id)
 			Sfx.stop_loop(id)
 		else:

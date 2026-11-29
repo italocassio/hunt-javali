@@ -1,5 +1,5 @@
 {
-  "_about": "Generation sheet for ElevenLabs sound effects. One entry per Sfx id (docs/arquitetura.md 7.8). Output: assets/audio/sfx/<id>.ogg, mono. duration_s is the requested length (min 0.5). loop=true only for ambience.",
+  "_about": "Generation sheet for ElevenLabs sound effects. One entry per Sfx id (docs/arquitetura.md 7.8). Output: assets/audio/sfx/<id>.mp3 (MP3 128 kbps, 44.1 kHz, stereo). Pantanal hazard sounds (water_splash, mud_step, sting_hit, wasp_swarm): model eleven_text_to_sound_v3, prompt_influence 0.6. duration_s is the requested length (min 0.5). loop=true only for ambience.",
   "style": "Realistic field recording, dry, no music, no voice, no reverb tail beyond what is stated, single clean take.",
   "sounds": [
     {"id": "shot_22", "duration_s": 0.8, "prompt": "Single .22 rimfire rifle shot outdoors, sharp light crack, short snappy report, small echo over open grassland"},
@@ -46,6 +46,10 @@
     {"id": "bait_drop", "duration_s": 0.6, "prompt": "Bag of corn grain dropped on the ground, soft thump and grains scattering"},
     {"id": "amb_cerrado_loop", "duration_s": 20.0, "loop": true, "prompt": "Calm Brazilian cerrado savanna daytime ambience: a few soft, distant tropical birds calling now and then, a light breeze moving through dry grass and low shrubs, gentle natural rustle. Open, quiet, sparse landscape. No insects, no cicadas, no crickets, no buzzing or high-pitched drone, no people, no music, no nearby animals. Seamless loop."},
     {"id": "amb_wind_loop", "duration_s": 15.0, "loop": true, "prompt": "Steady gentle wind over open grassland, soft gusts, seamless loop, no birds, no people"},
+    {"id": "water_splash", "duration_s": 0.6, "prompt": "Realistic field recording, dry, close, single clean take. One single footstep of a rubber hunting boot into shallow muddy swamp water: a short wet splash, water sloshing aside and a few droplets falling back. No music, no voice, no reverb tail."},
+    {"id": "mud_step", "duration_s": 0.7, "prompt": "Realistic field recording, dry, close, single clean take. One single footstep in thick deep mud: a dull thud, a slow wet squelch, and the sucking pop of the boot pulling free. No music, no voice, no reverb tail."},
+    {"id": "sting_hit", "duration_s": 0.5, "prompt": "Realistic field recording, dry, close, single clean take. One sharp sudden barb puncturing flesh under shallow water: a quick thin stab with a wet snap and a brief swirl of water. No music, no voice, no reverb tail."},
+    {"id": "wasp_swarm", "duration_s": 2.5, "loop": true, "prompt": "Realistic field recording, dry, close, seamless loop. A dense swarm of angry wasps buzzing right around the head: continuous aggressive insect wing buzzing, many overlapping wings, nervous and edgy, sitting in the upper mids. No music, no voice, no reverb tail."},
     {"id": "victory_sting", "duration_s": 3.0, "prompt": "Short triumphant rustic sting, acoustic guitar and accordion flourish, Brazilian country style, ends cleanly"},
     {"id": "horde_wave_start", "duration_s": 3.0, "prompt": "Loud warning siren on a rural farm, a single rising and falling hand-cranked air-raid siren wail, about 3 seconds, starts sharp and fades out cleanly at the end, outdoors with slight distant echo, no music, no voice"},
     {"id": "horde_wave_clear", "duration_s": 1.0, "prompt": "Short gentle relief jingle, soft rising acoustic guitar arpeggio, Brazilian country style, calm and light, ends cleanly"},

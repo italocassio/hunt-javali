@@ -26,10 +26,15 @@ ou se morrer.
 - Movimento sempre multiplicado por delta.
 
 ## Arte e áudio
-- 100% procedural: nenhum asset baixado, nenhum binário externo.
+- Arte visual 100% procedural: nenhum asset baixado, nenhum binário externo.
   Exceções: os fundos pintados dos menus em `assets/ui/*_cerrado.png`, fornecidos pelo dono do jogo, e os
   retratos das armas e da faca em `assets/ui/weapons/*.png`, gerados por `tools/render_weapon_art.gd` a partir dos modelos procedurais.
   Não acrescente outras imagens raster sem ele pedir.
+- Som: **todo** efeito sonoro e toda música vêm do ElevenLabs, gerados pelo MCP (nó `sfx`, modelo
+  `eleven_text_to_sound_v3`), e ficam em `assets/audio/sfx/<id>.mp3` e `assets/audio/music/<id>.mp3`.
+  O prompt de cada id é registrado em `assets/audio/sfx_prompts.json`: som novo sem entrada lá é som sem procedência.
+  A síntese procedural em `assets/audio/synth/` permanece **só como fallback** para id sem arquivo — nunca
+  como entrega final. O MCP é da sessão principal: agentes não geram som, recebem o arquivo pronto e o integram.
 - Visual low-poly estilizado, paleta do cerrado mato-grossense.
 
 ## Idioma

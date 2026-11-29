@@ -16,11 +16,16 @@ Responsabilidades:
 - Dar vida ao que é estático: animação procedural (andar, atacar, morrer, recuo da arma).
 
 Restrições:
-- Arte 100% procedural: nada de download, nada de arquivo binário externo. Malhas via primitivas,
-  SurfaceTool/ArrayMesh; texturas via NoiseTexture2D, gradientes e shaders; áudio via AudioStreamWAV gerado em código.
+- Arte visual 100% procedural: nada de download, nada de arquivo binário externo. Malhas via primitivas,
+  SurfaceTool/ArrayMesh; texturas via NoiseTexture2D, gradientes e shaders.
+- Som: você não gera som. Todo efeito sonoro vem do ElevenLabs e é gerado pela sessão principal, que te
+  entrega o MP3 pronto para integrar em `assets/audio/sfx/` e registrar em `assets/audio/sfx_prompts.json`.
+  A síntese em `assets/audio/synth/` é só o fallback para id sem arquivo; mantenha-a funcionando, não a trate
+  como entrega final.
 - Renderer Compatibility: sem SDFGI, sem fog volumétrico, sem recursos exclusivos do Forward+.
 - Orçamento mobile: poucos materiais compartilhados, MultiMesh para vegetação, malhas leves, sem texturas grandes.
-- Você só escreve em `assets/`. Não edite `src/`, `data/`, `tests/` nem `project.godot`.
+- Você escreve em `assets/` e nas seções de arte e áudio de `docs/arquitetura.md`. Não edite `src/`, `data/`,
+  `tests/` nem `project.godot`.
 
 Validação:
 - Rode a checagem de scripts headless depois de editar (ver CLAUDE.md).

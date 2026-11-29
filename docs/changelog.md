@@ -3,6 +3,18 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.14 — 29/11/2026
+
+**Os perigos do Pantanal ganharam voz de verdade.** Os quatro sons que entraram com a 0.9.13 eram
+sintetizados em código, às pressas; agora são gravações do ElevenLabs, como os outros 48 da biblioteca.
+- **Chapinhar na água do vau, passo no atoleiro, ferroada da arraia e enxame de marimbondo** passaram a
+  tocar arquivo gravado. O enxame repete em laço de 2,5 s enquanto ele estiver em cima de você.
+- A síntese procedural continua no lugar, só como reserva para quando faltar arquivo — nunca como entrega.
+- O prompt de cada som ficou registrado em `assets/audio/sfx_prompts.json`, então qualquer um deles pode
+  ser refeito igual, ou trocado por outro take.
+- Nos bastidores: o teto de tempo da suíte de testes subiu de 90 s para 180 s. Ele estava disparando por
+  causa da lentidão do disco onde o projeto mora, não por causa de teste nenhum — medido lado a lado.
+
 ## 0.9.13 — 29/11/2026
 
 **O Pantanal passou a morder.** A água, o chão e o ar do segundo mapa agora cobram pedágio — e cada perigo

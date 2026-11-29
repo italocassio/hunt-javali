@@ -3,6 +3,20 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.15 — 29/11/2026
+
+**Agora todo som do jogo é gravação.** Os últimos onze ids que ainda tocavam síntese feita em código
+ganharam arquivo do ElevenLabs — e com eles a biblioteca fechou: **63 sons, nenhum sintetizado em jogo**.
+- **O Pantanal ganhou o ambiente certo:** água batendo na margem, cigarras, sapos e aves pernaltas, em laço
+  de 20 s. Antes era um zumbido de código.
+- **O Cachaço rei ruge de verdade**, e também entraram a faca cortando o ar, o energético, o trago d'água,
+  a bandagem, a ceva sendo jogada, o fôlego curto, a munição, o fim de onda da horda e o reviver.
+- Seis desses onze já tinham o texto de geração escrito no projeto desde sempre, mas nunca tinham sido
+  gerados. Foram usados exatamente como estavam.
+- Nos bastidores: a síntese procedural continua inteira no código como rede de segurança, mas não roda mais
+  — `Sfx.synth_ms` mede 0,0. Carregar os 63 sons custa 83–134 ms no desktop, contra o teto de 400 ms, e a
+  biblioteca ocupa 2,9 MB dos 4 MB de orçamento.
+
 ## 0.9.14 — 29/11/2026
 
 **Os perigos do Pantanal ganharam voz de verdade.** Os quatro sons que entraram com a 0.9.13 eram

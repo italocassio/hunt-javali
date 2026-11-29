@@ -82,9 +82,11 @@ const SFX_IDS: Array[StringName] = [
 	&"bait_drop", &"amb_cerrado_loop", &"amb_wind_loop", &"victory_sting", &"defeat_sting",
 	&"ui_click", &"ui_buy", &"ui_error", &"ui_coin",
 	&"water_splash", &"mud_step", &"sting_hit", &"wasp_swarm",
+	&"amb_pantanal_loop", &"ammo_pickup", &"bait_throw", &"bandage_wrap", &"boar_boss_roar", &"breath_tired", &"drink_gulp",
+	&"energy_drink", &"horde_wave_start", &"horde_wave_clear", &"knife_swing", &"revive_done",
 ]
 ## Ids played with Sfx.play_loop instead of Sfx.play.
-const LOOP_SFX_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop", &"wasp_swarm"]
+const LOOP_SFX_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop", &"amb_pantanal_loop", &"wasp_swarm"]
 
 const THEME_VARIATIONS: Dictionary = {
 	&"TitleLabel": "Label", &"HeaderLabel": "Label", &"MoneyLabel": "Label", &"GoldLabel": "Label",

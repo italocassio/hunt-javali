@@ -1038,9 +1038,9 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
 
 ### 7.8 Biblioteca de sons — autoload `Sfx` (`res://assets/audio/sfx_library.gd`)
 Toca os MP3 gravados em `res://assets/audio/sfx/<id>.mp3` (um por id; gerados com ElevenLabs a partir de
-`assets/audio/sfx_prompts.json`; carregados no `_ready()`, ~35 ms em desktop, ~2,5 MB). Para cada id sem
+`assets/audio/sfx_prompts.json`; carregados no `_ready()`, 83–134 ms em desktop, ~2,9 MB). Para cada id sem
 arquivo, cai na síntese procedural (`AudioStreamWAV` 22050 Hz, mono, 16 bits; só roda se faltar arquivo;
-≤ 400 ms de CPU em desktop). Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
+≤ 400 ms de CPU em desktop). Todo id do `Sfx` tem MP3 gravado (63 ids, desde a 0.9.15), então a síntese nunca roda em jogo e existe só como rede de segurança. Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
 `AudioStreamMP3.loop = true`. Exceção explícita à regra de arte 100% procedural: estes MP3 são os únicos
 binários de áudio permitidos (`check_scripts` os isenta). Os barramentos `SFX`, `Ambience`, `UI` (filhos de `Master`) são declarados em
 `res://default_bus_layout.tres`: na Web (modo "sample"), barramento criado em código com `AudioServer.add_bus`
@@ -1084,7 +1084,7 @@ Ids (quem toca entre parênteses):
 | HUD (A) | `hit_marker`, `kill_confirm`, `crop_alarm`, `drone_buzz` |
 | Javali (B) | `boar_grunt`, `boar_squeal`, `boar_snort_alert`, `boar_scrape`, `boar_charge_roar`, `boar_eat`, `boar_death` |
 | Cão (B) | `dog_bark`, `dog_growl`, `dog_yelp`, `dog_whine` |
-| Mundo (B) | `bait_drop`, `amb_cerrado_loop`, `amb_wind_loop`, `victory_sting`, `defeat_sting`, `amb_pantanal_loop` (pantanal 1.0: só síntese, sem MP3; é `LAZY_ID` do `SynthWorld`, sintetiza sob demanda em ~166 ms) |
+| Mundo (B) | `bait_drop`, `amb_cerrado_loop`, `amb_wind_loop`, `victory_sting`, `defeat_sting`, `amb_pantanal_loop` (pantanal 1.0; MP3 de 20 s em laço, gerado com ElevenLabs; segue em `LAZY_IDS` do `SynthWorld` só para o fallback) |
 | Horda (A, HUD; 0.5.0) | `horde_wave_start`, `horde_wave_clear` (`docs/horda.md` §11.2) |
 | Pantanal, perigos (B `HazardManager`; 0.9.13) | `water_splash`, `mud_step`, `sting_hit` e `wasp_swarm` (este em laço de 2,5 s, por `play_loop`/`stop_loop`). Os quatro têm MP3 gravado (ElevenLabs, com entrada em `assets/audio/sfx_prompts.json`) como os demais e a síntese é só fallback; seguem em `LAZY_IDS` do `SynthWorld` porque um id de `IDS` sem arquivo faria o `build()` do grupo inteiro rodar no `_ready`, e em `LAZY_IDS` o fallback só sintetiza no primeiro uso |
 | UI (systems) | `ui_click`, `ui_buy`, `ui_error`, `ui_coin` |
@@ -3214,7 +3214,8 @@ Critérios de aceite:
 - Cada asset no caminho exato, raiz estendendo a base correta, filhos obrigatórios presentes, toda a API
   chamável sem erro em headless, orçamento de triângulos/instâncias respeitado (teste de contrato estrito).
 - Javalis de 25, 100 e 260 kg com `scale_for_weight` cabem nas `HIT_ZONES` (screenshot lado a lado).
-- Todos os ids de som da §7.8 existem (`has_sound`); carga dos sons ≤ 400 ms em desktop (35 ms medidos com os 47 MP3; 233 ms só na síntese de fallback).
+- Todos os ids de som da §7.8 existem (`has_sound`); carga dos sons ≤ 400 ms em desktop (83–134 ms medidos com os 63 MP3 na 0.9.15, três execuções; 233 ms só
+  na síntese de fallback, que hoje nunca roda em jogo: `Sfx.synth_ms` mede 0,0).
 - Screenshots de: mapa com ambiente, cada arma em quadril e mira, javalis dos 4 tipos, 3 cães, ícones.
 - Nenhum corpo físico, `AnimationPlayer` importado, esqueleto, luz extra ou arquivo binário baixado.
 

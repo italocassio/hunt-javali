@@ -3,10 +3,10 @@ extends RefCounted
 ## Procedural fallback for world ambience, stings and UI sounds (used only when the recorded file is missing,
 ## see Sfx). Loops are built lazily (LAZY_IDS).
 
-## Synthesized on first use (loops and the horde stings), never at startup.
+## Synthesized on first use (loops and the horde stings), never at startup. Every id here has a recorded MP3 too.
 const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", &"amb_wind_loop", &"horde_wave_start", &"horde_wave_clear",
 	&"ammo_pickup", &"revive_done", &"boar_boss_roar",
-	# pantanal 1.0 (F2): the hazard sounds have recorded files too; they stay lazy so a missing file never runs the whole startup group
+	# pantanal 1.0 (F2): the hazard sounds have recorded files (like every id); they stay lazy so a missing file never runs the whole startup group
 	&"wasp_swarm", &"water_splash", &"mud_step", &"sting_hit"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",

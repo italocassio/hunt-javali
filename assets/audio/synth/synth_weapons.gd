@@ -12,7 +12,7 @@ const IDS: Array[StringName] = [&"dry_fire", &"reload_start", &"reload_end", &"b
 	&"kill_confirm", &"crop_alarm", &"drone_buzz"]
 
 
-## Ids synthesized on first use only (no recorded file expected), see build_lazy().
+## Ids synthesized on first use only, when the recorded file is missing (all of them have an MP3), see build_lazy().
 const LAZY_IDS: Array[StringName] = [&"breath_tired", &"energy_drink", &"knife_swing", &"bandage_wrap", &"drink_gulp",
 	&"bait_throw"]
 

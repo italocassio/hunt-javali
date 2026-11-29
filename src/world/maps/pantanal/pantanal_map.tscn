@@ -1,0 +1,620 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/world/map_root.gd" id="1"]
+[ext_resource type="Script" path="res://src/world/crop_field.gd" id="2"]
+[ext_resource type="Script" path="res://src/world/prop_spawn.gd" id="3"]
+[ext_resource type="Script" path="res://src/world/water_body.gd" id="4"]
+[ext_resource type="Script" path="res://src/world/flora_zone.gd" id="5"]
+[ext_resource type="Script" path="res://src/world/hazards/hazard_zone.gd" id="6"]
+[ext_resource type="Script" path="res://src/world/hazards/hazard_spot.gd" id="7"]
+
+[node name="PantanalMap" type="Node3D"]
+script = ExtResource("1")
+map_id = &"pantanal"
+map_size_m = 256.0
+grid_resolution = 129
+terrain_seed = 7
+height_amplitude_m = 3.0
+base_flora = {
+"caranda": 70,
+"cerrado_tree": 50,
+"grass_tuft": 3000,
+"ipe": 10,
+"shrub": 200,
+"termite_mound": 20
+}
+road_points = PackedVector2Array(-86, -72, -62, -70, -40, -68, -30, -66, -16, -48, -19, -20, -20, -4)
+road_width_m = 4.0
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(-70, 0, -60)
+rotation = Vector3(0, 3.14159, 0)
+
+[node name="CropFields" type="Node3D" parent="."]
+
+[node name="CornNear" type="Marker3D" parent="CropFields"]
+script = ExtResource("2")
+position = Vector3(-55, 0, -42)
+size_m = Vector2(60, 34)
+crop = &"corn"
+
+[node name="CornFar" type="Marker3D" parent="CropFields"]
+script = ExtResource("2")
+position = Vector3(-20, 0, 68)
+size_m = Vector2(50, 40)
+crop = &"corn"
+
+[node name="SpawnZones" type="Node3D" parent="."]
+
+[node name="Spawn0" type="Marker3D" parent="SpawnZones"]
+position = Vector3(0, 0, 115)
+
+[node name="Spawn1" type="Marker3D" parent="SpawnZones"]
+position = Vector3(115, 0, 60)
+
+[node name="Spawn2" type="Marker3D" parent="SpawnZones"]
+position = Vector3(-110, 0, 95)
+
+[node name="Spawn3" type="Marker3D" parent="SpawnZones"]
+position = Vector3(110, 0, -110)
+
+[node name="RetreatZones" type="Node3D" parent="."]
+
+[node name="Retreat0" type="Marker3D" parent="RetreatZones"]
+position = Vector3(-105, 0, 100)
+
+[node name="Retreat1" type="Marker3D" parent="RetreatZones"]
+position = Vector3(10, 0, 108)
+
+[node name="Retreat2" type="Marker3D" parent="RetreatZones"]
+position = Vector3(-118, 0, 52)
+
+[node name="Retreat3" type="Marker3D" parent="RetreatZones"]
+position = Vector3(118, 0, -12)
+
+[node name="Retreat4" type="Marker3D" parent="RetreatZones"]
+position = Vector3(95, 0, -108)
+
+[node name="Retreat5" type="Marker3D" parent="RetreatZones"]
+position = Vector3(-118, 0, -62)
+
+[node name="Water" type="Node3D" parent="."]
+
+[node name="Corixo" type="Marker3D" parent="Water"]
+script = ExtResource("4")
+radius_m = 5.0
+depth_m = 1.6
+points = PackedVector2Array(-106, -18, -40, -10, 10, 20, 60, 55, 128, 80)
+
+[node name="BaiaGrande" type="Marker3D" parent="Water"]
+script = ExtResource("4")
+position = Vector3(-80, 0, 40)
+radius_m = 22.0
+depth_m = 1.2
+
+[node name="BaiaSeca" type="Marker3D" parent="Water"]
+script = ExtResource("4")
+position = Vector3(85, 0, -60)
+radius_m = 16.0
+depth_m = 1.4
+
+[node name="PropSpawns" type="Node3D" parent="."]
+
+[node name="Farmhouse" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-95, 0, -95)
+prop_id = &"farmhouse"
+collision_size = Vector3(12, 6, 8)
+footprint_radius_m = 6
+
+[node name="Barn" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-70, 0, -100)
+prop_id = &"barn"
+collision_size = Vector3(16, 7, 10)
+footprint_radius_m = 8
+
+[node name="WaterTank" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-105, 0, -88)
+prop_id = &"water_tank"
+collision_size = Vector3(3, 8, 3)
+footprint_radius_m = 1.8
+
+[node name="FeedTrough" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-80, 0, -78)
+prop_id = &"feed_trough"
+collision_size = Vector3(3, 0.6, 0.8)
+footprint_radius_m = 1.2
+
+[node name="Gate" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-86, 0, -72)
+prop_id = &"gate"
+collision_size = Vector3(0, 0, 0)
+footprint_radius_m = 0
+
+[node name="Footbridge" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-22.647, 0, 0.412)
+rotation = Vector3(0, 1.03038, 0)
+prop_id = &"footbridge"
+collision_size = Vector3(12, 0.4, 1.44)
+footprint_radius_m = 0
+height_offset_m = -0.4
+
+[node name="FenceN0" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-110, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS0" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-110, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN1" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-106, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS1" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-106, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN2" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-102, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS2" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-102, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN3" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-98, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS3" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-98, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN4" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-94, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS4" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-94, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN5" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-90, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS5" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-90, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS6" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-86, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN7" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-82, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS7" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-82, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN8" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-78, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS8" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-78, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN9" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-74, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS9" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-74, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN10" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-70, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS10" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-70, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN11" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-66, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS11" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-66, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceN12" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -72)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceS12" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -112)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW0" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -110)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE0" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -110)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW1" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -106)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE1" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -106)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW2" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -102)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE2" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -102)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW3" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -98)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE3" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -98)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW4" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -94)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE4" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -94)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW5" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -90)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE5" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -90)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW6" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -86)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE6" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -86)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW7" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -82)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE7" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -82)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW8" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -78)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE8" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -78)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceW9" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-112, 0, -74)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FenceE9" type="Marker3D" parent="PropSpawns"]
+script = ExtResource("3")
+position = Vector3(-62, 0, -74)
+rotation = Vector3(0, 1.5708, 0)
+prop_id = &"fence_segment"
+collision_size = Vector3(4, 1.3, 0.15)
+footprint_radius_m = 0
+
+[node name="FloraZones" type="Node3D" parent="."]
+
+[node name="CordilheiraNW" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-105, 0, 100)
+radius_m = 30
+counts = {"cerrado_tree": 16, "caranda": 10, "ipe": 2, "shrub": 25}
+
+[node name="CordilheiraN" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(10, 0, 112)
+radius_m = 26
+counts = {"cerrado_tree": 14, "caranda": 8, "ipe": 2, "shrub": 22}
+
+[node name="CordilheiraW" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-118, 0, 52)
+radius_m = 24
+counts = {"cerrado_tree": 10, "caranda": 8, "shrub": 18}
+
+[node name="CordilheiraE" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(118, 0, -12)
+radius_m = 26
+counts = {"cerrado_tree": 12, "caranda": 8, "ipe": 2, "shrub": 20}
+
+[node name="CordilheiraSE" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(95, 0, -108)
+radius_m = 26
+counts = {"cerrado_tree": 12, "caranda": 8, "shrub": 18}
+
+[node name="CordilheiraSW" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-118, 0, -62)
+radius_m = 22
+counts = {"cerrado_tree": 8, "caranda": 6, "shrub": 16}
+
+[node name="PiriCorixoW" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-100, 0, -17)
+radius_m = 14
+counts = {"reed_clump": 60}
+
+[node name="PiriCorixoWC" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-60, 0, -12)
+radius_m = 14
+counts = {"reed_clump": 60}
+
+[node name="PiriPonte" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-15, 0, 5)
+radius_m = 14
+counts = {"reed_clump": 50}
+
+[node name="PiriCorixoC" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(30, 0, 34)
+radius_m = 14
+counts = {"reed_clump": 60}
+
+[node name="PiriCorixoE" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(75, 0, 63)
+radius_m = 14
+counts = {"reed_clump": 60}
+
+[node name="PiriCorixoNE" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(110, 0, 73)
+radius_m = 14
+counts = {"reed_clump": 50}
+
+[node name="PiriBaiaGrande" type="Marker3D" parent="FloraZones"]
+script = ExtResource("5")
+position = Vector3(-80, 0, 40)
+radius_m = 30
+counts = {"reed_clump": 60, "shrub": 10}
+
+[node name="MudZones" type="Node3D" parent="."]
+
+[node name="AtoleiroCorixo" type="Marker3D" parent="MudZones"]
+script = ExtResource("6")
+points = PackedVector2Array(-104, -32, -36, -23, 18, 8, 68, 44, 128, 67)
+radius_m = 9.0
+kind = &"mud"
+
+[node name="AtoleiroVazante" type="Marker3D" parent="MudZones"]
+script = ExtResource("6")
+points = PackedVector2Array(-58, 30, -40, 22, -22, 14)
+radius_m = 9.0
+kind = &"mud"
+
+[node name="HazardSpots" type="Node3D" parent="."]
+
+[node name="SucuriBaiaGrande" type="Marker3D" parent="HazardSpots"]
+script = ExtResource("7")
+position = Vector3(-62, 0, 52)
+kind = &"anaconda"
+radius_m = 1.8
+
+[node name="SucuriBaiaSeca" type="Marker3D" parent="HazardSpots"]
+script = ExtResource("7")
+position = Vector3(100, 0, -68)
+kind = &"anaconda"
+radius_m = 1.8
+
+[node name="MarimbondoNW" type="Marker3D" parent="HazardSpots"]
+script = ExtResource("7")
+position = Vector3(-100, 0, 96)
+kind = &"wasp_nest"
+radius_m = 2.5
+
+[node name="MarimbondoN" type="Marker3D" parent="HazardSpots"]
+script = ExtResource("7")
+position = Vector3(3, 0, 106)
+kind = &"wasp_nest"
+radius_m = 2.5
+
+[node name="MarimbondoSE" type="Marker3D" parent="HazardSpots"]
+script = ExtResource("7")
+position = Vector3(97, 0, -104)
+kind = &"wasp_nest"
+radius_m = 2.5
+
+[node name="PredatorSpawns" type="Node3D" parent="."]
+
+[node name="Predator0" type="Marker3D" parent="PredatorSpawns"]
+position = Vector3(-80, 0, -14.8)
+
+[node name="Predator1" type="Marker3D" parent="PredatorSpawns"]
+position = Vector3(-5, 0, 11)
+
+[node name="Predator2" type="Marker3D" parent="PredatorSpawns"]
+position = Vector3(85, 0, 64.2)
+
+[node name="Predator3" type="Marker3D" parent="PredatorSpawns"]
+position = Vector3(85, 0, -60)

@@ -11,7 +11,7 @@ static var _wind_mats: Dictionary = {}
 
 static func ids() -> PackedStringArray:
 	return PackedStringArray(["grass_tuft", "shrub", "cerrado_tree", "ipe", "buriti", "termite_mound",
-		"soy_patch", "soy_eaten", "corn_patch", "corn_eaten"])
+		"soy_patch", "soy_eaten", "corn_patch", "corn_eaten", "caranda", "reed_clump", "water_hyacinth"])
 
 
 static func build_mesh(id: StringName) -> Mesh:
@@ -24,6 +24,9 @@ static func build_mesh(id: StringName) -> Mesh:
 		&"cerrado_tree": mesh = load("res://assets/models/flora/trees_hd.gd").call(&"build", id) as Mesh
 		&"ipe": mesh = load("res://assets/models/flora/trees_hd.gd").call(&"build", id) as Mesh
 		&"buriti": mesh = load("res://assets/models/flora/trees_hd.gd").call(&"build", id) as Mesh
+		&"caranda": mesh = load("res://assets/models/flora/trees_hd.gd").call(&"build", id) as Mesh
+		&"reed_clump": mesh = GroundHD.build(&"reed_clump")
+		&"water_hyacinth": mesh = GroundHD.build(&"water_hyacinth")
 		&"termite_mound": mesh = GroundHD.build(&"termite_mound")
 		&"soy_patch": mesh = GroundHD.build(&"soy_patch")
 		&"soy_eaten": mesh = GroundHD.build(&"soy_eaten")

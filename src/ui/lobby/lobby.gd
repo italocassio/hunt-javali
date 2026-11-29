@@ -299,7 +299,8 @@ func _build_room() -> HBoxContainer:
 	_map_option.get_popup().add_theme_constant_override("v_separation", 22)
 	_map_option.get_popup().add_theme_font_size_override("font_size", 24)
 	for map_id: StringName in Data.get_map_ids():
-		_map_option.add_item(str(Data.get_map(map_id).get("name", map_id)))
+		var locked: bool = not Profile.is_map_unlocked(map_id)
+		_map_option.add_item(str(Data.get_map(map_id).get("name", map_id)) + (" (trancado)" if locked else ""))
 		_map_option.set_item_metadata(_map_option.item_count - 1, map_id)
 	UiKit.mark(_map_option, self, "MapOption")
 	_map_option.item_selected.connect(_on_map_selected)

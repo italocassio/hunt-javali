@@ -261,7 +261,7 @@ func test_validation_rejects_each_broken_rule() -> void:
 		["tipo errado", "horde.eat_ring_m has the wrong type", func(h: Dictionary) -> void: h["eat_ring_m"] = "dez"],
 		["max_carcasses fracionario", "horde.max_carcasses has the wrong type", func(h: Dictionary) -> void: h["max_carcasses"] = 1.5],
 		["mapa inexistente", "is not in maps.json", func(h: Dictionary) -> void: h["map_id"] = "atlantida"],
-		["mapa indisponivel", "is not available", func(h: Dictionary) -> void: h["map_id"] = "pantanal"],
+		["mapa indisponivel", "is not available", func(h: Dictionary) -> void: h["map_id"] = "campanha_gaucha"],
 		["prop vazio", "objective_prop_id is empty", func(h: Dictionary) -> void: h["objective_prop_id"] = ""],
 		["first_wave_delay negativo", "first_wave_delay_s must be >= 0", func(h: Dictionary) -> void: h["first_wave_delay_s"] = -1.0],
 		["intermission negativo", "intermission_s must be >= 0", func(h: Dictionary) -> void: h["intermission_s"] = -0.5],

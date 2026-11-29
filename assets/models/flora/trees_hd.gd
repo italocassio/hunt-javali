@@ -31,6 +31,7 @@ static func build(id: StringName) -> Mesh:
 		&"cerrado_tree": return _cerrado_tree()
 		&"ipe": return _ipe()
 		&"buriti": return _buriti()
+		&"caranda": return _caranda()
 	return null
 
 
@@ -416,3 +417,40 @@ static func _fan_leaf(s: Surf, base: Vector3, yaw: float, elev: float, pet_len: 
 		var tip: Vector3 = (rims[j] + rims[j + 1]) * 0.5 + wm * blade_r * 0.5 * long * r.randf_range(0.9, 1.1) 			+ Vector3.DOWN * droop * long * r.randf_range(0.85, 1.15)
 		_flat_tri(s, rims[j], rims[j + 1], tip, cm0, cm1, ct, Vector2(0.7, 0.9), Vector2(0.7, 0.9), Vector2(1.0, 1.0),
 			up_l, up_l)
+
+
+# --- caranda -----------------------------------------------------------------------------------------------
+
+## Caranda palm (Copernicia alba, the signature palm of the Pantanal): a straight, rigid grey trunk with almost no
+## taper, a tight head of fifteen stiff silvery-green fans held more upright than the buriti's (short petioles,
+## flat blades, little droop) and a thick skirt of dead straw fans hanging down the upper trunk. ~10 m tall,
+## crown ~5 m. Trunk radius 0.22 stays inside the r 0.22 collider the map builds.
+static func _caranda() -> Mesh:
+	var r: RandomNumberGenerator = _rng("caranda_hd")
+	var bark: Surf = Surf.new()
+	var crown: Surf = Surf.new()
+	var b0: Color = Color(0.52, 0.49, 0.44)
+	var b1: Color = Color(0.66, 0.62, 0.55)
+	var top: float = 8.0
+	_tube(bark, PackedVector3Array([Vector3(0, 0.0, 0), Vector3(0.02, 2.8, 0.01), Vector3(0.05, 5.6, 0.03),
+		Vector3(0.07, top - 0.4, 0.04), Vector3(0.07, top + 0.2, 0.04), Vector3(0.07, top + 0.75, 0.04)]),
+		PackedFloat32Array([0.22, 0.2, 0.19, 0.185, 0.26, 0.0]), 7, KIND_PALM, b0, b1, r, top + 4.0)
+	var head: Vector3 = Vector3(0.07, top + 0.3, 0.04)
+	var green_d: Color = Color(0.2, 0.36, 0.24)
+	var green_l: Color = Color(0.56, 0.7, 0.46)
+	var leaves: int = 15
+	for i in leaves:
+		var yaw: float = float(i) * 137.5 + r.randf_range(-6.0, 6.0)
+		var tier: float = float(i) / float(leaves - 1)            # 0 = youngest (upright) .. 1 = oldest (lowest)
+		var elev: float = lerpf(72.0, 6.0, tier) + r.randf_range(-4.0, 4.0)
+		var pet: float = lerpf(0.8, 1.25, tier) * r.randf_range(0.94, 1.06)
+		var blade: float = lerpf(1.7, 2.0, tier) * r.randf_range(0.95, 1.05)
+		_fan_leaf(crown, head + Vector3(0, 0.1 - 0.3 * tier, 0), yaw, elev, pet, blade, 190.0, 7,
+			lerpf(0.22, 0.42, tier), r, green_d, green_l, lerpf(1.0, 0.85, tier))
+	# dead skirt: straw fans hanging against the trunk below the head
+	var dead_d: Color = Color(0.42, 0.35, 0.24)
+	var dead_l: Color = Color(0.66, 0.57, 0.4)
+	for i in 5:
+		_fan_leaf(crown, head + Vector3(0, -0.5 - 0.3 * float(i % 2), 0), 25.0 + 72.0 * float(i) + r.randf_range(-12.0, 12.0),
+			r.randf_range(-76.0, -66.0), 0.45, 0.9, 80.0, 3, 0.4, r, dead_d, dead_l, 0.72)
+	return _finish(bark, crown)

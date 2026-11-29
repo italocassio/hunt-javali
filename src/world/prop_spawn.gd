@@ -8,6 +8,9 @@ extends Marker3D
 @export var collision_size: Vector3 = Vector3.ZERO
 ## Steering obstacle radius for boars and dogs. 0 = boars walk through it.
 @export var footprint_radius_m: float = 0.0
+## Metres above the level the prop is placed on (the terrain, or the rim of the water body it stands in).
+## 0 = on the ground, as always. The footbridge of the corixo uses it to keep its deck flush with the bank.
+@export var height_offset_m: float = 0.0
 ## Horde layout (MapRoot.set_horde_layout): boxes in the marker's local frame (position = min corner, Y from the
 ## ground) that replace collision_size for the collider. Empty = collision_size as always.
 @export var horde_collision_boxes: Array[AABB] = []

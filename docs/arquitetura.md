@@ -181,7 +181,8 @@ hunt-javali/
 │   ├── world/                    game-developer Pacote B
 │   │   ├── minimap_baker.gd      class MinimapBaker (imagem do minimapa na CPU, §8.4, 1.4)
 │   │   ├── debug/                (1.4: minimap_selftest.tscn|.gd, §14)
-│   │   └── maps/mato_grosso/
+│   │   ├── hazards/              (pantanal 1.0: HazardManager, HazardZone, HazardSpot, Predator)
+│   │   └── maps/mato_grosso/  maps/pantanal/
 │   ├── boars/                    game-developer Pacote B
 │   ├── dogs/                     game-developer Pacote B
 │   ├── net/                      game-developer Pacote N (autoload Net e enlaces; ver §6.11)
@@ -193,7 +194,8 @@ hunt-javali/
 ├── assets/                       art-director
 │   ├── audio/                    (autoload Sfx + sintetizadores)
 │   ├── models/
-│   │   ├── boar/  dog/  hunter/  weapons/  props/  flora/
+│   │   ├── boar/  dog/  hunter/  weapons/  props/  flora/  items/
+│   │   ├── fauna/                (pantanal 1.0: <kind>_visual.tscn dos predadores, §7.14)
 │   ├── materials/
 │   ├── shaders/
 │   ├── env/
@@ -698,18 +700,22 @@ O `Player` instancia `ScenePaths.HUD` como filho em `setup()` e chama `hud.bind(
 | `BoarPuppet` | `src/boars/boar_puppet.gd` | Node3D | interna (réplica do javali, com 4 `HitZone`) |
 | `DogPuppet` | `src/dogs/dog_puppet.gd` | Node3D | interna (réplica do cão) |
 | `FallbackPlayer` | `src/hunt/debug/fallback_player.gd` | PlayerBase | cápsula simples usada se `player.tscn` não existir |
-| `MapRoot` | `src/world/map_root.gd` | Node3D | raiz de toda cena de mapa (§8.5). 1.4: `build_minimap(cfg: Dictionary) -> void` (depois de `build_flora`; `cfg` = `Data.get_game().get("minimap", {})`; chama `MinimapBaker.bake`, guarda a `Image` e cria o `ImageTexture`), `get_minimap_texture() -> Texture2D` e `get_minimap_image() -> Image` (`null` antes de `build_minimap`) |
+| `MapRoot` | `src/world/map_root.gd` | Node3D | pantanal 1.0: `@export var map_id: StringName` (vazio = arte compartilhada; preenchido = procura `ScenePaths.water_material(map_id)`). Raiz de toda cena de mapa (§8.5). 1.4: `build_minimap(cfg: Dictionary) -> void` (depois de `build_flora`; `cfg` = `Data.get_game().get("minimap", {})`; chama `MinimapBaker.bake`, guarda a `Image` e cria o `ImageTexture`), `get_minimap_texture() -> Texture2D` e `get_minimap_image() -> Image` (`null` antes de `build_minimap`) |
 | `MinimapBaker` | `src/world/minimap_baker.gd` | RefCounted (static) | 1.4: `static func bake(map: MapRoot, cfg: Dictionary) -> Image` (§8.4 "Imagem do mapa"; exige o mapa montado até `build_flora`); `static func world_to_pixel(map_rect: Rect2, image_px: int, x: float, z: float) -> Vector2i` (coluna 0 = oeste/`map_rect.position.x`, linha 0 = norte/`map_rect.position.y`; fora do mapa = valor preso à borda) |
 | `Heightmap` | `src/world/heightmap.gd` | RefCounted | `get_height(x, z) -> float`, `get_normal(x, z) -> Vector3` |
-| `Terrain` | `src/world/terrain.gd` | Node3D | malha + colisão |
+| `Terrain` | `src/world/terrain.gd` | Node3D | malha + colisão; pantanal 1.0: `build(...)` ganhou o 8º parâmetro opcional `water_paths: Array[PackedVector2Array]`, para a máscara de margem úmida (`COLOR.b`) acompanhar o corixo |
 | `CropField` | `src/world/crop_field.gd` | Marker3D | `@export var size_m: Vector2`, `@export var crop: StringName` (&"soy"/&"corn") |
 | `CropManager` | `src/world/crop_manager.gd` | Node3D | saúde da lavoura, MultiMesh de plantas |
-| `PropSpawn` | `src/world/prop_spawn.gd` | Marker3D | `@export var prop_id: StringName`, `@export var collision_size: Vector3`, `@export var footprint_radius_m: float` |
-| `WaterBody` | `src/world/water_body.gd` | Marker3D | `@export var radius_m: float`, `@export var depth_m: float = 1.5` |
+| `PropSpawn` | `src/world/prop_spawn.gd` | Marker3D | `@export var prop_id: StringName`, `@export var collision_size: Vector3`, `@export var footprint_radius_m: float`; pantanal 1.0: `@export var height_offset_m: float` (levanta o prop acima do chão — a pinguela sobre o corixo; prop dentro de um corpo d'água assenta na **borda**, não no fundo cavado) |
+| `WaterBody` | `src/world/water_body.gd` | Marker3D | `@export var radius_m: float`, `@export var depth_m: float = 1.5`; pantanal 1.0: `@export var points: PackedVector2Array` (XZ local; vazio = círculo, não vazio = corixo em cápsula ao longo da polilinha). API da geometria, usada pelo terreno, pela malha, pelo `ObstacleGrid` e pelo minimapa: `project_path`/`path_distance` (estáticas), `is_channel`, `center_xz`, `sample_xz`, `distance_xz`, `is_inside_xz`, `get_bounds_xz`, `get_axis_path`/`get_axis_length`/`axis_at_length`, e o perfil de borda `set_rim_levels`/`get_rim_levels`/`get_rim_at` (açude = 1 nível; corixo = 1 a cada 4 m de eixo, para a lâmina acompanhar o terreno) |
 | `FloraZone` | `src/world/flora_zone.gd` | Marker3D | `@export var radius_m: float`, `@export var counts: Dictionary` (id String → int) |
 | `FloraScatter` | `src/world/flora_scatter.gd` | Node3D | MultiMesh + troncos |
 | `ObstacleGrid` | `src/world/obstacle_grid.gd` | RefCounted | consulta de obstáculos circulares para steering |
 | `Bait` | `src/world/bait.gd` | Node3D | ceva ativa |
+| `HazardZone` | `src/world/hazards/hazard_zone.gd` | Marker3D | pantanal 1.0 (F1): `@export var points: PackedVector2Array`, `@export var radius_m: float`, `@export var kind: StringName` (&"mud"). Só dados; comportamento é da F2 |
+| `HazardSpot` | `src/world/hazards/hazard_spot.gd` | Marker3D | pantanal 1.0 (F1): `@export var kind: StringName` (&"anaconda"/&"wasp_nest"), `@export var radius_m: float`. Só dados |
+| `HazardManager` | `src/world/hazards/hazard_manager.gd` | Node3D | pantanal 1.0 (F2): efeitos de zona no caçador local a 10 Hz e, a partir da F3, os predadores (só o anfitrião decide) |
+| `Predator` | `src/world/hazards/predator.gd` | Node3D | pantanal 1.0 (F3): FSM do jacaré e da sucuri (`Ids.PS_*`), steering sem corpo de física |
 | `Steering` | `src/boars/steering.gd` | RefCounted (static) | seek/flee/separação/evitação |
 | `Boar` | `src/boars/boar.gd` (cena `src/boars/boar.tscn`) | Node3D | FSM do javali |
 | `BoarHerd` | `src/boars/boar_herd.gd` | RefCounted | líder, alerta compartilhado |
@@ -961,6 +967,8 @@ Raiz `Node3D`, sem script obrigatório, sem física. O Pacote B cria a colisão 
 | `gate` | 4 × 1,4 × 0,2 | porteira de madeira | 400 |
 | `corn_bait` | 1,0 × 0,3 × 1,0 | monte de milho em espiga (ceva) | 500 |
 | `feed_trough` | 3 × 0,6 × 0,8 | cocho | 300 |
+| `footbridge` | 12 × 1,35 × 1,5 | pantanal 1.0: pinguela de madeira, eixo longo em X, cavaletes só nas margens (num corixo de 1,6 m um esteio central ficaria no ar) | 700 |
+| `wasp_nest` | 0,5 × 0,5 × 0,5 | pantanal 1.0: ninho de marimbondo. **Origem no centro da base** e o toco de pendurar termina em Y=0,5: é feito para ficar suspenso, então **não** vai em `PropSpawn` (o `MapRoot` crava prop na altura do terreno) — quem o instancia é o `HazardManager` (F2) | 200 |
 
 Por prop: ≤ 4 `MeshInstance3D`; materiais compartilhados entre props; montagem de todos os props ≤ 150 ms.
 Mourões e esteios podem descer até 0,15 m abaixo de Y=0 (enterrados); as dimensões da tabela valem para a parte
@@ -989,6 +997,9 @@ aleatório e escala ±20%. Sem `cast_shadow` em grama, arbusto e lavoura (o B fo
 | `soy_eaten` | soja revirada 2×2 m, 0,15 m alt. | 16 | — |
 | `corn_patch` | milho cobrindo 2×2 m, 2,0 m alt. | 36 | — |
 | `corn_eaten` | milho quebrado 2×2 m, 0,5 m alt. | 20 | — |
+| `caranda` | pantanal 1.0: palmeira carandá 10 m, tronco r 0,22, leque 5 m (entregue: 323 tris, 10,4 m) | 600 | cilindro r 0,22 × 6 m |
+| `reed_clump` | pantanal 1.0: moita de piri/taboa de margem, 1,6 m (entregue: 42 tris) | 60 | — |
+| `water_hyacinth` | pantanal 1.0: aguapé, tapete chato 2×2 m sobre a água, base em Y=0 (entregue: 18 tris) | 20 | — |
 
 Grama e lavoura mantêm os triângulos: a melhora vem de shader (cor, vento, translucidez falsa, variação por
 instância). Tudo em `MultiMesh`, sem alpha blend; alpha scissor só com justificativa (overdraw no celular).
@@ -1005,6 +1016,12 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
   cerrado; `COLOR.a` = 1. `UV` = posição mundo XZ / 4,0 (repete a cada 4 m). Normais fornecidas.
 - `res://assets/materials/water.tres` — `ShaderMaterial` para o açude; o B cria um `PlaneMesh` circular
   (`radius_m` do `WaterBody`) 0,3 m abaixo da borda.
+- **Água por bioma (pantanal 1.0):** `ScenePaths.water_material(map_id)` =
+  `res://assets/materials/water_<map_id>.tres`. O `MapRoot` só a procura se a cena do mapa declarar
+  `@export var map_id` (Mato Grosso não declara, então segue no material compartilhado); **arquivo ausente
+  cai no `water.tres`**. Mesmo shader, só os uniforms de cor e de sol mudam — o shader continua compartilhado
+  e ninguém o edita por bioma. Existe porque a água do cerrado lida como barro no Pantanal, e a leitura
+  "ali é água funda" é o que sustenta a travessia e o jacaré (F3).
 - Orçamento de fragmento (o terreno cobre quase toda a tela; medido com o hook de diagnóstico da Etapa 0):
   terreno ≤ +1 ms sobre o shader de 0.6.0, ≤ 4 leituras de textura por pixel, sem triplanar; água ≤ +0,5 ms.
   Ambiente (§7.7): nenhum passe de tela cheia (sem `adjustment`, glow, SSAO, SSR); cor vem de shader e luz.
@@ -1067,7 +1084,7 @@ Ids (quem toca entre parênteses):
 | HUD (A) | `hit_marker`, `kill_confirm`, `crop_alarm`, `drone_buzz` |
 | Javali (B) | `boar_grunt`, `boar_squeal`, `boar_snort_alert`, `boar_scrape`, `boar_charge_roar`, `boar_eat`, `boar_death` |
 | Cão (B) | `dog_bark`, `dog_growl`, `dog_yelp`, `dog_whine` |
-| Mundo (B) | `bait_drop`, `amb_cerrado_loop`, `amb_wind_loop`, `victory_sting`, `defeat_sting` |
+| Mundo (B) | `bait_drop`, `amb_cerrado_loop`, `amb_wind_loop`, `victory_sting`, `defeat_sting`, `amb_pantanal_loop` (pantanal 1.0: só síntese, sem MP3; é `LAZY_ID` do `SynthWorld`, sintetiza sob demanda em ~166 ms) |
 | Horda (A, HUD; 0.5.0) | `horde_wave_start`, `horde_wave_clear` (`docs/horda.md` §11.2) |
 | UI (systems) | `ui_click`, `ui_buy`, `ui_error`, `ui_coin` |
 
@@ -1199,6 +1216,20 @@ Raiz `Node3D` estendendo `CornStockVisualBase` (`res://assets/models/props/barn_
 | `cancel_use() -> void` | uso cortado (morte, queda, `ItemBelt.cancel_use`): volta ao repouso sem animação |
 
 Sem o `.tscn` do item não há view, não há erro **e a arma não esconde** (a tela nunca fica vazia).
+
+### 7.14 Predadores — `res://assets/models/fauna/<kind>_visual.tscn` (`ScenePaths.predator_visual`)
+Pantanal 1.0 (`docs/plano_pantanal.md`). Raiz `Node3D` estendendo **`PredatorVisualBase`**. Origem no chão
+(na linha d'água para quem nada), frente −Z. O gameplay é dono da transformação da raiz (posição + yaw) e
+cria as `HitZone` a partir de `PredatorVisualBase.hit_zones(kind)` — só `head` e `body`.
+
+| kind | Referência | Tris máx |
+|---|---|---|
+| `caiman` | jacaré-do-pantanal 2,4 m; submerso mostra só olhos e dorso | 1200 |
+| `anaconda` | sucuri 4 m enrodilhada no piri | 1000 |
+
+API: `setup(kind)`, `set_state(state)` (`Ids.PS_*`), `set_submersion(frac)` (0 = fora da água, 1 = sob ela;
+o jacaré persegue a ~0,85), `play_attack()`, `play_hit(zone)`, `play_death()`. Fallback:
+`PredatorVisualBase.create_fallback(kind)` (caixas nas medidas das `HIT_ZONES`).
 
 ---
 
@@ -1849,11 +1880,17 @@ Caminho: `ScenePaths.map_scene(map_id)` = `res://src/world/maps/<map_id>/<map_id
 ├── SpawnZones (Node3D) → Marker3D …             índice = ordem dos filhos; javalis surgem num raio de 8 m
 ├── RetreatZones (Node3D) → Marker3D …           refúgios na mata para onde os javalis fogem
 ├── Water (Node3D) → WaterBody …                 açudes: terreno rebaixado depth_m, obstáculo para steering
+│                                                 (pantanal 1.0: `points` não vazio = corixo, cápsula ao
+│                                                 longo da polilinha; vazio = o círculo de sempre)
 ├── PropSpawns (Node3D) → PropSpawn …            props + colisão + obstáculo (footprint_radius_m; 0 = javali passa)
-└── FloraZones (Node3D) → FloraZone …            concentrações (mata de galeria, buritizal)
+├── FloraZones (Node3D) → FloraZone …            concentrações (mata de galeria, buritizal)
+├── MudZones (Node3D) → HazardZone …             pantanal 1.0: atoleiro (points + radius_m, kind &"mud")
+├── HazardSpots (Node3D) → HazardSpot …          pantanal 1.0: ponto fixo (kind &"anaconda" | &"wasp_nest")
+└── PredatorSpawns (Node3D) → Marker3D …         pantanal 1.0: onde o jacaré nasce (dentro de um WaterBody)
 ```
 Para adicionar um mapa: entrada em `data/maps.json` (`available: true`, contratos), esta cena e
-(opcional) `assets/env/<map_id>_env.tscn`. Nenhum código novo.
+(opcional) `assets/env/<map_id>_env.tscn`. Nenhum código novo. Os três últimos nós são opcionais: mapa sem
+eles é mapa sem perigo, e os padrões de `HuntWorld` (§6.7) devolvem "seco, sem lama, sem predador".
 
 **Layout de Mato Grosso** (`src/world/maps/mato_grosso/mato_grosso_map.tscn`; mapa 256 m, -128…128):
 - `PlayerSpawn` (10, 0, -50), olhando para +Z (sul, para a lavoura).
@@ -2705,6 +2742,18 @@ por nível e `stats` do golpe). Arquivo novo em `Data.FILES` (`"upgrades"`), cob
 Mesmo ciclo: `data/game.json` ganha o bloco `stamina` (F2) e `loadout.item_slots` passa a ser o número de espaços da
 mochila nível 1; `data/equipment.json` ganha `energy_drink` depois de `medkit` (F3). Esquema, seed e validação:
 `docs/plano_faca_mochila_folego.md` §2.2. Dono: game-systems; leitores: `Profile`, loja, Preparação, A (`Player`), B (rede da faca).
+
+### 9.12 `data/hazards.json` (pantanal 1.0; semeado na F0, lido a partir da F2)
+Todos os números dos perigos do bioma: `wading` (faixas de profundidade e seus efeitos), `mud`, `stingray`,
+`wasps`, `grab` (como se solta de um predador) e `predators` (lista com `id`, vida, velocidades, telegrafo,
+dano por segundo, `shore_margin_m`, `warn_radius_m`). Nenhum destes números pode aparecer no código.
+Esquema, seed e justificativa de cada valor: `docs/plano_pantanal.md` §5.1. Dono: game-systems.
+Na **F2**, `Data` ganha a entrada `"hazards"` em `FILES` (coberta pelo `include_filter="data/*.json"`),
+`get_hazards()`/`get_predator_def(id)` e a validação (soma de predadores por contrato ≤
+`NetCodec.MAX_PREDATORS_PER_HUNT`); até lá o arquivo existe sem leitor.
+`data/maps.json` ganha, por contrato, o bloco opcional `"hazards": {"caiman": n, "anaconda": n,
+"stingray": bool, "wasps": bool}`, e o mapa ganha o campo opcional `"requires"` (§5.3 do plano: o Pantanal
+exige vitória no 3º contrato de Mato Grosso).
 
 ---
 
@@ -3677,6 +3726,63 @@ const EV_BOSS_HP: int = 0x2F           ## Horde level 2: health of the boss of t
 
 Fora de `src/core/`, mas parte do mesmo contrato: `HuntController.MSG_BOSS` (`"O cachaço rei entrou na área!"`) e
 `NET_MSG_BOSS = 6` (§8.12), `BoarSpawner.UNIQUE_TYPES = [ALPHA, BOSS]` e o campo `body_scale_mult` de `data/boars.json` (§9.5).
+
+### Acréscimos pantanal 1.0 (perigos do bioma e segundo mapa) — já aplicados em `src/core/` (F0)
+
+Fonte: `docs/plano_pantanal.md` §3.1. Aditivos; nenhuma assinatura antiga mudou. Os arquivos reais são a
+referência. Espelhados em `tests/lib/contract_sigs.gd` (senão `check_scripts` reprova por deriva).
+
+```gdscript
+# ids.gd (fim) — tipos de perigo, estados de predador e status do caçador
+const H_CAIMAN / H_ANACONDA / H_STINGRAY / H_WASPS / H_MUD
+const PS_SUBMERGED / PS_BASKING / PS_STALK / PS_LUNGE / PS_HOLD / PS_RETREAT
+const S_WADING / S_MUD / S_BLEEDING / S_SWARMED / S_HELD
+# (I_RUBBER_BOOTS NÃO entra aqui antes da F2: test_data exige que todo Ids.I_* já exista em
+#  data/equipment.json, então o id e o item nascem juntos na F2.)
+
+# game_events.gd (antes do bloco "# HUD")
+signal hazard_warning(kind: StringName, position: Vector3)
+signal hunter_status_changed(slot: int, status: StringName, on: bool)
+signal hunter_held(slot: int, kind: StringName)
+signal hunter_freed(slot: int, kind: StringName)
+signal predator_killed(kind: StringName, position: Vector3)
+
+# hunt_world.gd (antes do bloco "Net seam"; padrões = mapa sem perigo, então mapa antigo e teste antigo
+# continuam valendo sem tocar em nada)
+func get_water_depth_at(x: float, z: float) -> float      # metros de água sobre o chão; 0 = seco
+func is_in_mud(x: float, z: float) -> bool
+func get_predator_ids() -> PackedInt32Array
+func get_predator_position(predator_id: int) -> Vector3   # INF = não existe
+func get_predator_kind(predator_id: int) -> StringName    # Ids.H_CAIMAN / Ids.H_ANACONDA
+func get_predator_state(predator_id: int) -> StringName   # Ids.PS_*
+func get_hazard_spots(kind: StringName) -> PackedVector3Array
+
+# player_base.gd (fim)
+func set_held(held: bool, by_position: Vector3) -> void   # trava o movimento, limita o olhar a um cone
+func is_held() -> bool
+func get_status(status: StringName) -> bool               # Ids.S_*
+
+# net_codec.gd — o anfitrião decide predador; perigo de zona NUNCA vai para a rede (R1 do plano)
+const R_PREDATOR: int = 0x31        ## no H_SNAPSHOT: id u8, kind u8, x u16, z u16, yaw u8, state u8, target_slot u8
+const EV_PREDATOR_DEATH: int = 0x32 ## predator u8, kind u8, x u16, z u16
+const EV_HUNTER_HELD: int = 0x33    ## slot u8, kind u8, on u8
+const C_GRAB_ESCAPE: int = 0x47     ## cliente se soltou — predator u8
+const PREDATOR_KINDS: Array[StringName] = [&"caiman", &"anaconda"]
+const PREDATOR_STATES: Array[StringName] = [&"submerged", &"basking", &"stalk", &"lunge", &"hold", &"retreat"]
+const MAX_PREDATORS_PER_HUNT: int = 4
+# PROTOCOL_VERSION continua 1 na F0 e vai a 2 na F3, quando o primeiro registro destes entra no fio.
+
+# scene_paths.gd
+const FAUNA_DIR: String = "res://assets/models/fauna/"
+static func predator_visual(kind: StringName) -> String   # FAUNA_DIR + "<kind>_visual.tscn"
+
+# predator_visual_base.gd (novo; §7.14)
+class_name PredatorVisualBase extends Node3D
+```
+
+**Rede de versões (R7 do plano, conferido na F0):** `server/rooms.js:154` já recusa `join` cujo `v` **ou**
+`proto` difira do anfitrião (teste `rooms.test.js` "version and proto mismatch"), então sala com builds
+diferentes é impossível. Subir `PROTOCOL_VERSION` na F3 é cinto e suspensório, não a única trava.
 
 ### `src/core/game_events.gd`
 ```gdscript

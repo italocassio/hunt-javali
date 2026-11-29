@@ -53,6 +53,12 @@ const GAME_EVENTS_SIGNALS: Array[String] = [
 	"ammo_picked_up(rounds: int)",
 	# docs/plano_horda_boss.md section 4.1 (horde level 2: the boss of the last wave)
 	"horde_boss_health_changed(pct: float)",
+	# docs/plano_pantanal.md section 3.1 (hazards of the Pantanal)
+	"hazard_warning(kind: StringName, position: Vector3)",
+	"hunter_status_changed(slot: int, status: StringName, on: bool)",
+	"hunter_held(slot: int, kind: StringName)",
+	"hunter_freed(slot: int, kind: StringName)",
+	"predator_killed(kind: StringName, position: Vector3)",
 ]
 
 ## docs/multiplayer.md section 3.4: autoload Net.
@@ -456,7 +462,8 @@ const CLASSES: Array[Dictionary] = [
 			"play_hit_feedback(zone: StringName) -> void", "play_attack() -> void", "die(xz: Vector2, yaw: float) -> void"]},
 	{"name": "FallbackPlayer", "path": "res://src/hunt/debug/fallback_player.gd", "base": "PlayerBase", "pkg": "B"},
 	{"name": "MapRoot", "path": "res://src/world/map_root.gd", "base": "Node3D", "pkg": "B",
-		"props": ["map_size_m", "grid_resolution", "terrain_seed", "height_amplitude_m", "base_flora"],
+		# docs/plano_pantanal.md F1: map_id vazio = arte compartilhada; preenchido = procura a água do bioma
+		"props": ["map_size_m", "grid_resolution", "terrain_seed", "height_amplitude_m", "base_flora", "map_id"],
 		"methods": ["build_flora(density: float, sync_layout: bool = false) -> void",
 			"find_prop_spawn(prop_id: StringName) -> PropSpawn",
 			# docs/arquitetura.md section 8.4 (1.4, HF5): the map image the minimap draws
@@ -481,9 +488,25 @@ const CLASSES: Array[Dictionary] = [
 		"methods": ["apply_eaten(indices: PackedInt32Array) -> void", "set_replicated_health(pct: float) -> void",
 			"set_store_mode(on: bool) -> void", "is_store_mode() -> bool"]},
 	{"name": "PropSpawn", "path": "res://src/world/prop_spawn.gd", "base": "Marker3D", "pkg": "B",
-		"props": ["prop_id", "collision_size", "footprint_radius_m", "horde_collision_boxes", "horde_obstacle_circles"]},
+		# docs/plano_pantanal.md F1: height_offset_m levanta o prop acima do chão (pinguela sobre o corixo)
+		"props": ["prop_id", "collision_size", "footprint_radius_m", "horde_collision_boxes", "horde_obstacle_circles",
+			"height_offset_m"]},
 	{"name": "WaterBody", "path": "res://src/world/water_body.gd", "base": "Marker3D", "pkg": "B",
-		"props": ["radius_m", "depth_m"]},
+		# docs/plano_pantanal.md §4.1 (F1): points vazio = açude circular de sempre; não vazio = corixo em cápsula
+		"props": ["radius_m", "depth_m", "points"],
+		"methods": ["project_path(path: PackedVector2Array, p: Vector2) -> Vector3",
+			"path_distance(path: PackedVector2Array, p: Vector2) -> float",
+			"is_channel() -> bool", "center_xz() -> Vector2", "sample_xz(x: float, z: float) -> Vector2",
+			"distance_xz(x: float, z: float) -> float", "is_inside_xz(x: float, z: float) -> bool",
+			"get_bounds_xz(margin: float = 0.0) -> Rect2", "get_axis_path() -> PackedVector2Array",
+			"get_axis_length() -> float", "axis_at_length(s: float) -> Vector2",
+			"set_rim_levels(levels: PackedFloat32Array, step_m: float = 0.0) -> void",
+			"get_rim_levels() -> PackedFloat32Array", "get_rim_at(x: float, z: float) -> float"]},
+	# docs/plano_pantanal.md §3 (F1): marcações de perigo, só dados; o comportamento é da F2/F3
+	{"name": "HazardZone", "path": "res://src/world/hazards/hazard_zone.gd", "base": "Marker3D", "pkg": "B",
+		"props": ["points", "radius_m", "kind"]},
+	{"name": "HazardSpot", "path": "res://src/world/hazards/hazard_spot.gd", "base": "Marker3D", "pkg": "B",
+		"props": ["kind", "radius_m"]},
 	{"name": "FloraZone", "path": "res://src/world/flora_zone.gd", "base": "Marker3D", "pkg": "B",
 		"props": ["radius_m", "counts"]},
 	{"name": "FloraScatter", "path": "res://src/world/flora_scatter.gd", "base": "Node3D", "pkg": "B"},
@@ -647,7 +670,10 @@ const CORE_CLASSES: Array[Dictionary] = [
 			# docs/plano_faca_mochila_folego.md section 2.1 (F4): the C_SHOT weapon byte of a knife swing
 			"KNIFE_WEAPON_INDEX": 254,
 			"HF_CROUCH": 1, "HF_AIM": 2, "HF_SPRINT": 4, "HF_ALIVE": 8, "HF_RELOAD": 16, "HF_UNARMED": 32, "HF_AWAY": 64,
-			"HF_DOWNED": 128}},
+			"HF_DOWNED": 128,
+			# docs/plano_pantanal.md section 3.1 (hazards; PROTOCOL_VERSION goes to 2 in F3, with the first record on the wire)
+			"R_PREDATOR": 0x31, "EV_PREDATOR_DEATH": 0x32, "EV_HUNTER_HELD": 0x33, "C_GRAB_ESCAPE": 0x47,
+			"MAX_PREDATORS_PER_HUNT": 4}},
 	{"name": "NetPeerInfo", "path": "res://src/core/net_peer_info.gd", "base": "RefCounted",
 		"props": ["slot", "display_name", "is_host", "ready", "loaded", "weapon_id", "dog_id", "path"]},
 	{"name": "HunterVisualBase", "path": "res://src/core/hunter_visual_base.gd", "base": "Node3D",
@@ -664,7 +690,17 @@ const CORE_CLASSES: Array[Dictionary] = [
 	{"name": "ScenePaths", "path": "res://src/core/scene_paths.gd", "base": "RefCounted",
 		"consts": {"LOBBY": "res://src/ui/lobby/lobby.tscn", "REMOTE_HUNTER": "res://src/player/remote_hunter.tscn",
 			"BARN_CORN": "res://assets/models/props/barn_corn.tscn",
-			"AMMO_CRATE": "res://assets/models/props/ammo_crate.tscn"}},
+			"AMMO_CRATE": "res://assets/models/props/ammo_crate.tscn",
+			# docs/plano_pantanal.md section 3.1
+			"FAUNA_DIR": "res://assets/models/fauna/"},
+		"methods": ["predator_visual(kind: StringName) -> String",
+			"water_material(map_id: StringName) -> String"]},
+	# docs/plano_pantanal.md section 3.1: visual contract of the predators (caiman, anaconda)
+	{"name": "PredatorVisualBase", "path": "res://src/core/predator_visual_base.gd", "base": "Node3D",
+		"methods": ["hit_zones(kind: StringName) -> Dictionary", "setup(kind: StringName) -> void",
+			"set_state(state: StringName) -> void", "set_submersion(frac: float) -> void",
+			"play_attack() -> void", "play_hit(zone: StringName) -> void", "play_death() -> void",
+			"create_fallback(kind: StringName) -> PredatorVisualBase"]},
 	{"name": "PlayerBase", "path": "res://src/core/player_base.gd", "base": "CharacterBody3D", "props": ["slot"],
 		"methods": ["get_weapon_count() -> int", "has_infinite_reserve() -> bool",
 			# docs/plano_horda_nivel2.md section 4.1 (revive, ammo crates, bot interact)
@@ -677,7 +713,10 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"bot_knife() -> bool",
 			"setup_remote(slot: int, display_name: String, weapon_id: StringName, world: HuntWorld) -> void",
 			"is_local() -> bool", "is_present() -> bool", "get_display_name() -> String",
-			"net_write_state(out: StreamPeerBuffer) -> void", "net_apply_state(inp: StreamPeerBuffer) -> void"]},
+			"net_write_state(out: StreamPeerBuffer) -> void", "net_apply_state(inp: StreamPeerBuffer) -> void",
+			# docs/plano_pantanal.md section 4.3 (held by a predator) and the HUD status strip
+			"set_held(held: bool, by_position: Vector3) -> void", "is_held() -> bool",
+			"get_status(status: StringName) -> bool"]},
 	{"name": "HuntWorld", "path": "res://src/core/hunt_world.gd", "base": "Node3D",
 		"methods": ["get_hunters() -> Array[PlayerBase]", "get_hunter(slot: int) -> PlayerBase",
 			"get_local_slot() -> int",
@@ -701,7 +740,12 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"get_horde_level() -> int", "get_player_bounds() -> Rect2", "request_revive(target_slot: int) -> void",
 			"get_ammo_crate_positions() -> PackedVector3Array",
 			# Q4 (owner): crate in reach (-1 = none) and the press of interact that takes it
-			"get_ammo_crate_in_reach(at: Vector3) -> int", "request_ammo_crate(crate: int) -> void"]},
+			"get_ammo_crate_in_reach(at: Vector3) -> int", "request_ammo_crate(crate: int) -> void",
+			# docs/plano_pantanal.md section 3.1: neutral defaults on a map without hazards
+			"get_water_depth_at(x: float, z: float) -> float", "is_in_mud(x: float, z: float) -> bool",
+			"get_predator_ids() -> PackedInt32Array", "get_predator_position(predator_id: int) -> Vector3",
+			"get_predator_kind(predator_id: int) -> StringName", "get_predator_state(predator_id: int) -> StringName",
+			"get_hazard_spots(kind: StringName) -> PackedVector3Array"]},
 	{"name": "CornStockVisualBase", "path": "res://src/core/corn_stock_visual_base.gd", "base": "Node3D",
 		"methods": ["stage_for(pct: float) -> int", "setup(ring_radius_m: float) -> void", "set_stock_pct(pct: float) -> void",
 			"set_under_attack(on: bool) -> void", "create_fallback() -> CornStockVisualBase"],
@@ -711,7 +755,14 @@ const CORE_CLASSES: Array[Dictionary] = [
 				# docs/plano_faca_mochila_folego.md section 2.1 (F3)
 				"I_ENERGY_DRINK": &"energy_drink",
 				# section 2.1 (F1): upgrades bought with money (KNIFE is also the HitInfo.weapon_id of a knife hit)
-				"BACKPACK": &"backpack", "KNIFE": &"knife"}},
+				"BACKPACK": &"backpack", "KNIFE": &"knife",
+				# docs/plano_pantanal.md section 3.1: hazard kinds, predator states, hunter statuses
+				"H_CAIMAN": &"caiman", "H_ANACONDA": &"anaconda", "H_STINGRAY": &"stingray",
+				"H_WASPS": &"wasps", "H_MUD": &"mud",
+				"PS_SUBMERGED": &"submerged", "PS_BASKING": &"basking", "PS_STALK": &"stalk",
+				"PS_LUNGE": &"lunge", "PS_HOLD": &"hold", "PS_RETREAT": &"retreat",
+				"S_WADING": &"wading", "S_MUD": &"mud", "S_BLEEDING": &"bleeding",
+				"S_SWARMED": &"swarmed", "S_HELD": &"held"}},
 	# docs/plano_faca_mochila_folego.md section 2.1 (F4): the no-op that the gun views inherit and the knife view overrides
 	{"name": "WeaponViewBase", "path": "res://src/core/weapon_view_base.gd", "base": "Node3D",
 		"methods": ["play_melee(duration_s: float) -> void"]},

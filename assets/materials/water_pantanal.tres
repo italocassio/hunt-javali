@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/water.gdshader" id="1"]
+
+[sub_resource type="FastNoiseLite" id="noise_w"]
+noise_type = 3
+frequency = 0.03
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="tex_w"]
+width = 128
+height = 128
+seamless = true
+as_normal_map = true
+bump_strength = 6.0
+noise = SubResource("noise_w")
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/wave_tex = SubResource("tex_w")
+shader_parameter/deep_color = Color(0.03, 0.11, 0.11, 1)
+shader_parameter/shallow_color = Color(0.11, 0.22, 0.17, 1)
+shader_parameter/shore_color = Color(0.2, 0.26, 0.15, 1)
+shader_parameter/sky_horizon = Vector3(0.6, 0.75, 0.74)
+shader_parameter/sky_zenith = Vector3(0.16, 0.38, 0.7)
+shader_parameter/sun_color = Vector3(1, 0.85, 0.6)
+shader_parameter/sun_dir = Vector3(-0.562, 0.292, 0.773)
+shader_parameter/sun_sharpness = 400.0
+shader_parameter/sun_energy = 0.8
+shader_parameter/wave_strength = 0.4
+shader_parameter/alpha = 0.97

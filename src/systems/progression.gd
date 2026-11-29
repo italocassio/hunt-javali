@@ -5,6 +5,18 @@ extends RefCounted
 var _maps: Dictionary = {}   # map_id String -> {"unlocked": int, "best_crop_pct": Array[float]}
 
 
+## False for an unknown map or one whose "requires" contract was not won yet. No "requires" = always true
+## (docs/plano_pantanal.md 5.3). Says nothing about "available": that is a separate flag.
+func is_map_unlocked(map_id: StringName) -> bool:
+	if not Data.get_map_ids().has(map_id):
+		return false
+	var req: Variant = Data.get_map(map_id).get("requires", null)
+	if not (req is Dictionary):
+		return true
+	var req_map: StringName = StringName(str((req as Dictionary).get("map", "")))
+	return is_completed(req_map, int((req as Dictionary).get("contract_index", 0)))
+
+
 func unlocked_count(map_id: StringName) -> int:
 	if not _is_available(map_id):
 		return 0

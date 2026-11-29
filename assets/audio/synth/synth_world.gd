@@ -4,7 +4,7 @@ extends RefCounted
 ## see Sfx). Loops are built lazily (LAZY_IDS).
 
 ## Synthesized on first use (loops and the horde stings), never at startup.
-const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop", &"horde_wave_start", &"horde_wave_clear",
+const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", &"amb_wind_loop", &"horde_wave_start", &"horde_wave_clear",
 	&"ammo_pickup", &"revive_done", &"boar_boss_roar"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",
@@ -24,6 +24,7 @@ static func build(out: Dictionary) -> void:
 static func build_lazy(id: StringName) -> AudioStreamWAV:
 	match id:
 		&"amb_cerrado_loop": return _cerrado()
+		&"amb_pantanal_loop": return _pantanal()
 		&"amb_wind_loop": return _wind()
 		&"horde_wave_start": return _horde_wave_start()
 		&"horde_wave_clear": return _horde_wave_clear()
@@ -172,6 +173,28 @@ static func _cerrado() -> AudioStreamWAV:
 	for t: float in [0.6, 0.72, 0.84, 2.1, 2.25]:
 		SynthDsp.tone(b, t, 0.09, 2400.0, 3300.0, 0.18, 0.05, SynthDsp.SHAPE_SINE, 0.005)
 	SynthDsp.tone(b, 1.5, 0.35, 1400.0, 900.0, 0.12, 0.2, SynthDsp.SHAPE_SINE, 0.02, 0.0, 0.0, 9.0, 0.06)
+	return SynthDsp.to_stream(SynthDsp.make_loop(b, 0.3), 0.6, true)
+
+
+## Pantanal wetland ambience, 4.4 s loop: slow water lapping on the margin, a dense bed of insects (cicadas and
+## crickets gated at different rates), frogs croaking in short pulses and a few wading birds calling.
+static func _pantanal() -> AudioStreamWAV:
+	var total: float = 4.4
+	var b: PackedFloat32Array = SynthDsp.buf(total)
+	# water: low rumble and a softer hiss, both swelling like small waves
+	SynthDsp.noise(b, 0.0, total, 0.2, 100.0, 0.06, 0.0, 0.05, 0.45, 0.7)
+	SynthDsp.noise(b, 0.0, total, 0.1, 100.0, 0.35, 0.12, 0.05, 0.9, 0.8)
+	# insects: cicada bed (fast gating) plus crickets (a pure tone chirping in bursts)
+	SynthDsp.noise(b, 0.0, total, 0.07, 100.0, 0.9, 0.6, 0.05, 41.0, 0.9)
+	SynthDsp.tone(b, 0.0, total, 4800.0, 4800.0, 0.035, 100.0, SynthDsp.SHAPE_SINE, 0.05, 28.0, 0.95)
+	SynthDsp.tone(b, 0.0, total, 3600.0, 3600.0, 0.025, 100.0, SynthDsp.SHAPE_SINE, 0.05, 7.0, 0.95)
+	# frogs: low croaks in pairs and triplets
+	for t: float in [0.5, 0.68, 1.9, 2.07, 2.24, 3.4, 3.55]:
+		SynthDsp.tone(b, t, 0.1, 220.0, 150.0, 0.2, 0.06, SynthDsp.SHAPE_SQUARE, 0.004, 55.0, 0.6)
+	# birds: a rising whistle pair and a falling call
+	SynthDsp.tone(b, 1.1, 0.16, 1900.0, 2700.0, 0.16, 0.08, SynthDsp.SHAPE_SINE, 0.008)
+	SynthDsp.tone(b, 1.3, 0.16, 2100.0, 2900.0, 0.16, 0.08, SynthDsp.SHAPE_SINE, 0.008)
+	SynthDsp.tone(b, 3.0, 0.4, 1500.0, 800.0, 0.12, 0.25, SynthDsp.SHAPE_SINE, 0.02, 0.0, 0.0, 8.0, 0.06)
 	return SynthDsp.to_stream(SynthDsp.make_loop(b, 0.3), 0.6, true)
 
 

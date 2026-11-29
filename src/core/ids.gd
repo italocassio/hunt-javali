@@ -81,3 +81,27 @@ const HP_WAVE: StringName = &"wave"
 # Upgrades bought with money (docs/plano_faca_mochila_folego.md). KNIFE is also HitInfo.weapon_id of a knife hit.
 const BACKPACK: StringName = &"backpack"
 const KNIFE: StringName = &"knife"
+
+# Hazards of the Pantanal front (docs/plano_pantanal.md). H_* are the kinds in data/hazards.json.
+const H_CAIMAN: StringName = &"caiman"
+const H_ANACONDA: StringName = &"anaconda"
+const H_STINGRAY: StringName = &"stingray"
+const H_WASPS: StringName = &"wasps"
+const H_MUD: StringName = &"mud"
+
+# Predator states (NetCodec.PREDATOR_STATES keeps the wire order)
+const PS_SUBMERGED: StringName = &"submerged"
+const PS_BASKING: StringName = &"basking"
+const PS_STALK: StringName = &"stalk"
+const PS_LUNGE: StringName = &"lunge"
+const PS_HOLD: StringName = &"hold"
+const PS_RETREAT: StringName = &"retreat"
+
+# Hunter statuses shown by the HUD (PlayerBase.get_status / GameEvents.hunter_status_changed)
+const S_WADING: StringName = &"wading"
+const S_MUD: StringName = &"mud"
+const S_BLEEDING: StringName = &"bleeding"
+const S_SWARMED: StringName = &"swarmed"
+const S_HELD: StringName = &"held"
+# No I_RUBBER_BOOTS here yet: test_data demands that every Ids.I_* already exists in data/equipment.json,
+# so the id and the item entry land together in F2 (docs/plano_pantanal.md section 5.4).

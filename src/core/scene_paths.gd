@@ -35,6 +35,7 @@ const MENU_BACKGROUND: String = "res://assets/ui/main_menu_cerrado.png"
 const PREPARATION_BACKGROUND: String = "res://assets/ui/preparation_cerrado.png"
 const DISPLAY_FONT: String = "res://assets/ui/fonts/display_font.tres"   # FontVariation for poster-style menu text
 const GAME_LOGO: String = "res://assets/ui/game_logo.tscn"               # main menu logo (Control, 600x300)
+const FAUNA_DIR: String = "res://assets/models/fauna/"                   # predators and wildlife (predator_visual)
 
 
 static func map_scene(map_id: StringName) -> String:
@@ -61,6 +62,17 @@ static func weapon_art(weapon_id: StringName) -> String:
 
 static func environment(map_id: StringName) -> String:
 	return "res://assets/env/%s_env.tscn" % map_id
+
+
+## Predator of the hazards front (docs/plano_pantanal.md): caiman, anaconda. Extends PredatorVisualBase.
+static func predator_visual(kind: StringName) -> String:
+	return FAUNA_DIR + "%s_visual.tscn" % kind
+
+
+## Water of one map, when the shared WATER_MATERIAL does not fit its biome (docs/arquitetura.md section 7.6).
+## Missing file = the map keeps the shared material. Only maps whose MapRoot sets map_id look for it.
+static func water_material(map_id: StringName) -> String:
+	return "res://assets/materials/water_%s.tres" % map_id
 
 
 static func vfx(vfx_id: StringName) -> String:

@@ -208,6 +208,36 @@ func debug_horde_start_next_wave() -> void:   # horde: ends the current intermis
 	pass
 
 
+# --- Hazards (docs/plano_pantanal.md section 3.1). Defaults = a map without hazards, so every old map and
+# every test keeps working untouched. ---
+func get_water_depth_at(_x: float, _z: float) -> float:   # metres of water over the ground; 0 = dry
+	return 0.0
+
+
+func is_in_mud(_x: float, _z: float) -> bool:
+	return false
+
+
+func get_predator_ids() -> PackedInt32Array:              # alive predators (caiman, anaconda)
+	return PackedInt32Array()
+
+
+func get_predator_position(_predator_id: int) -> Vector3:   # INF = no such predator
+	return Vector3.INF
+
+
+func get_predator_kind(_predator_id: int) -> StringName:    # Ids.H_CAIMAN / Ids.H_ANACONDA
+	return &""
+
+
+func get_predator_state(_predator_id: int) -> StringName:   # Ids.PS_*
+	return &""
+
+
+func get_hazard_spots(_kind: StringName) -> PackedVector3Array:   # fixed spots of that kind (wasp nests, snakes)
+	return PackedVector3Array()
+
+
 # --- Net seam: bodies are record payloads of docs/multiplayer.md section 4 ---
 func net_write_snapshot(_out: StreamPeerBuffer) -> void:      # host: body of H_SNAPSHOT
 	pass

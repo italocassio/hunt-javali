@@ -14,7 +14,7 @@ static var _mats: Dictionary = {}
 
 
 static func ids() -> PackedStringArray:
-	return PackedStringArray(["grass_tuft", "shrub", "termite_mound", "soy_patch", "soy_eaten", "corn_patch", "corn_eaten"])
+	return PackedStringArray(["grass_tuft", "shrub", "termite_mound", "soy_patch", "soy_eaten", "corn_patch", "corn_eaten", "reed_clump", "water_hyacinth"])
 
 
 static func build(id: StringName) -> Mesh:
@@ -26,6 +26,8 @@ static func build(id: StringName) -> Mesh:
 		&"soy_eaten": return _soy(false)
 		&"corn_patch": return _corn(true)
 		&"corn_eaten": return _corn(false)
+		&"reed_clump": return _reed()
+		&"water_hyacinth": return _hyacinth()
 	return null
 
 
@@ -66,6 +68,20 @@ static func material(kind: StringName) -> ShaderMaterial:
 			m.set_shader_parameter(&"speckle_scale", 3.0)
 			m.set_shader_parameter(&"translucency", 0.2)
 			m.set_shader_parameter(&"height_var", 0.35)
+		&"reed":
+			m.set_shader_parameter(&"wind_strength", 0.09)
+			m.set_shader_parameter(&"wind_speed", 1.4)
+			m.set_shader_parameter(&"flutter", 0.01)
+			m.set_shader_parameter(&"inst_tint", 0.16)
+			m.set_shader_parameter(&"patch_tint", 0.2)
+			m.set_shader_parameter(&"dry_amount", 0.15)
+			m.set_shader_parameter(&"translucency", 0.3)
+		&"hyacinth":
+			m.set_shader_parameter(&"wind_strength", 0.0)
+			m.set_shader_parameter(&"inst_tint", 0.2)
+			m.set_shader_parameter(&"patch_tint", 0.1)
+			m.set_shader_parameter(&"dry_amount", 0.0)
+			m.set_shader_parameter(&"translucency", 0.15)
 		&"mound":
 			m.set_shader_parameter(&"wind_strength", 0.0)
 			m.set_shader_parameter(&"inst_tint", 0.12)
@@ -467,3 +483,93 @@ static func _corn(healthy: bool) -> Mesh:
 			var ang: float = float(li) * 1.1 + r.randf_range(-0.4, 0.4)
 			_leaf(b, spots[li], Vector3(cos(ang), 0.0, sin(ang)), r.randf_range(0.7, 0.9), 0.08, 0.02, 0.11, 0.5, c0, cm, ct)
 	return b.commit(material(&"crop"))
+
+
+# --- reed clump (piri / cattail of the margins): 12 stems + 6 brown spikes (24) + 6 arching blades = 42 triangles --
+
+static func _reed() -> Mesh:
+	var b: Builder = Builder.new()
+	var r: RandomNumberGenerator = _rng("reed_hd")
+	# thin vertical stems: one needle triangle each, 1.0 to 1.6 m
+	for i: int in 12:
+		var a: float = TAU * (float(i) + r.randf_range(-0.3, 0.3)) / 12.0
+		var out: Vector3 = Vector3(cos(a), 0.0, sin(a))
+		var h: float = r.randf_range(1.0, 1.6)
+		var base: Vector3 = out * r.randf_range(0.03, 0.22)
+		var lean: Vector3 = out * r.randf_range(0.02, 0.1) * h
+		var tip: Vector3 = base + lean + Vector3(0.0, h, 0.0)
+		var side: Vector3 = Vector3(-out.z, 0.0, out.x) * 0.014
+		var nrm: Vector3 = Vector3(out.x * 0.3, 1.0, out.z * 0.3)
+		var k: float = r.randf_range(0.9, 1.08)
+		var c0: Color = _col(0.2 * k, 0.28 * k, 0.1 * k, 0.0)
+		var c1: Color = _col(0.5 * k, 0.6 * k, 0.24 * k, 1.0)
+		b.tri(b.vtx(base - side, nrm, c0, Vector2(0.0, 0.0)), b.vtx(base + side, nrm, c0, Vector2(0.0, 0.0)), b.vtx(tip, nrm, c1, Vector2(1.0, 0.0)))
+	# brown spikes (espigas): flattened four-sided bipyramid-ish cone on top of six tall stems
+	for i: int in 6:
+		var a2: float = TAU * (float(i) + 0.4) / 6.0
+		var out2: Vector3 = Vector3(cos(a2), 0.0, sin(a2))
+		var h2: float = r.randf_range(1.25, 1.6)
+		var base2: Vector3 = out2 * r.randf_range(0.05, 0.16)
+		var centre: Vector3 = base2 + out2 * 0.05 * h2 + Vector3(0.0, h2 - 0.14, 0.0)
+		var hw: float = 0.035
+		var hl: float = 0.17
+		var cb: Color = _col(0.3, 0.19, 0.1, 1.0)
+		var ct: Color = _col(0.44, 0.28, 0.14, 1.0)
+		var up: Vector3 = centre + Vector3(0.0, hl, 0.0)
+		var ring: Array[Vector3] = [Vector3(-hw, 0.0, 0.0), Vector3(0.0, 0.0, -hw), Vector3(hw, 0.0, 0.0), Vector3(0.0, 0.0, hw)]
+		for q: int in 4:
+			var p0: Vector3 = centre + ring[q]
+			var p1: Vector3 = centre + ring[(q + 1) % 4]
+			var nr: Vector3 = (ring[q] + ring[(q + 1) % 4]).normalized()
+			b.tri(b.vtx(p0, nr, cb, Vector2(0.0, 0.0)), b.vtx(p1, nr, cb, Vector2(0.0, 0.0)), b.vtx(up, nr, ct, Vector2(0.0, 0.0)))
+	# six long arching leaf blades that break the outline
+	for i: int in 6:
+		var a3: float = TAU * (float(i) + r.randf_range(-0.2, 0.2)) / 6.0
+		var out3: Vector3 = Vector3(cos(a3), 0.0, sin(a3))
+		var h3: float = r.randf_range(0.9, 1.35)
+		var base3: Vector3 = out3 * r.randf_range(0.04, 0.12)
+		var tip3: Vector3 = base3 + out3 * r.randf_range(0.28, 0.5) + Vector3(0.0, h3, 0.0)
+		var side3: Vector3 = Vector3(-out3.z, 0.0, out3.x) * 0.04
+		var nrm3: Vector3 = Vector3(out3.x * 0.35, 1.0, out3.z * 0.35)
+		var c3: Color = _col(0.18, 0.27, 0.1, 0.0)
+		var c4: Color = _col(0.46, 0.58, 0.22, 1.0)
+		b.tri(b.vtx(base3 - side3, nrm3, c3, Vector2(0.0, 0.0)), b.vtx(base3 + side3, nrm3, c3, Vector2(0.0, 0.0)), b.vtx(tip3, nrm3, c4, Vector2(1.0, 0.0)))
+	return b.commit(material(&"reed"))
+
+
+# --- water hyacinth (aguape): three round-leaf rosettes (pentagon fans) + one lilac flower = 18 triangles -----
+
+static func _hyacinth() -> Mesh:
+	var b: Builder = Builder.new()
+	var r: RandomNumberGenerator = _rng("hyacinth_hd")
+	# base sits at Y = 0 (the map puts it on the water surface): rosettes are cupped, 0.03 m centre, 0.07 m rim
+	var spots: Array[Vector3] = [Vector3(-0.5, 0.0, -0.4), Vector3(0.5, 0.0, -0.25), Vector3(0.0, 0.0, 0.55)]
+	for s: int in spots.size():
+		var c: Vector3 = spots[s]
+		var rad: float = 0.66 * r.randf_range(0.95, 1.08)
+		var yaw: float = r.randf() * TAU
+		var centre: int = b.vtx(c + Vector3(0.0, 0.03, 0.0), UP, _col(0.2, 0.36, 0.13, 0.0))
+		var ring: Array[int] = []
+		for i: int in 5:
+			var a: float = yaw + TAU * float(i) / 5.0
+			var rr: float = rad * r.randf_range(0.88, 1.1)
+			var k: float = r.randf_range(0.92, 1.12)
+			ring.append(b.vtx(c + Vector3(cos(a) * rr, 0.07, sin(a) * rr), Vector3(cos(a) * 0.25, 1.0, sin(a) * 0.25),
+				_col(0.38 * k, 0.6 * k, 0.2 * k, 0.0)))
+		for i: int in 5:
+			b.tri(centre, ring[i], ring[(i + 1) % 5], UP)
+	# the occasional lilac flower: a three-sided spike standing out of the second rosette
+	var fb: Vector3 = spots[1] + Vector3(0.05, 0.05, 0.0)
+	var top: Vector3 = fb + Vector3(0.0, 0.3, 0.0)
+	var petal: Color = _col(0.66, 0.5, 0.88, 0.5)
+	var petal_b: Color = _col(0.48, 0.36, 0.66, 0.2)
+	var f: Array[Vector3] = []
+	for i: int in 3:
+		var a2: float = TAU * float(i) / 3.0
+		f.append(fb + Vector3(cos(a2) * 0.06, 0.1, sin(a2) * 0.06))
+	for i: int in 3:
+		var p0: Vector3 = f[i]
+		var p1: Vector3 = f[(i + 1) % 3]
+		var nr: Vector3 = ((p0 + p1) * 0.5 - fb).normalized()
+		b.tri(b.vtx(p0, nr, petal_b, Vector2(0.0, 0.0)), b.vtx(p1, nr, petal_b, Vector2(0.0, 0.0)), b.vtx(top, nr, petal, Vector2(0.0, 0.0)))
+	return b.commit(material(&"hyacinth"))

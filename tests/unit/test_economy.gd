@@ -226,12 +226,12 @@ func test_progression_invalid_input() -> void:
 	var p: Progression = Progression.new()
 	p.mark_won(&"mato_grosso", 99, 50.0)
 	p.mark_won(&"mato_grosso", -1, 50.0)
-	p.mark_won(&"pantanal", 0, 50.0)   # unavailable
+	p.mark_won(&"campanha_gaucha", 0, 50.0)   # unavailable
 	p.mark_won(&"nao_existe", 0, 50.0)
 	eq(p.unlocked_count(&"mato_grosso"), 1, "entradas invalidas ignoradas")
-	eq(p.unlocked_count(&"pantanal"), 0, "mapa indisponivel nao tem contratos")
+	eq(p.unlocked_count(&"campanha_gaucha"), 0, "mapa indisponivel nao tem contratos")
 	eq(p.unlocked_count(&"nao_existe"), 0, "mapa inexistente")
-	ok(not p.is_completed(&"pantanal", 0), "indisponivel nao concluido")
+	ok(not p.is_completed(&"campanha_gaucha", 0), "indisponivel nao concluido")
 	p.mark_won(&"mato_grosso", 0, 500.0)
 	eq(p.best_crop_pct(&"mato_grosso", 0), 100.0, "lavoura limitada a 100")
 
@@ -1048,3 +1048,72 @@ func test_shop_knife_rules_on_loose_objects() -> void:
 	eq(Shop.buy_upgrade(Ids.KNIFE, w, inv), &"max_reached", "buy no maximo")
 	eq(w.money, money, "nao cobra no maximo")
 	eq(inv.get_upgrade_level(Ids.KNIFE), 4, "continua no 4")
+
+
+# --- Map gate (docs/plano_pantanal.md 5.3) ---
+
+func _win(map_id: StringName, index: int) -> void:
+	var r: HuntResult = HuntResult.new()
+	r.outcome = HuntResult.Outcome.VICTORY
+	r.map_id = map_id
+	r.contract_index = index
+	r.crop_health_pct = 80.0
+	Profile.apply_hunt_result(r)
+
+
+func test_locked_map_does_not_build_a_hunt_request() -> void:
+	fresh_profile()
+	var req_map: StringName = StringName(str(Data.get_map(&"pantanal")["requires"]["map"]))
+	ok(not Profile.is_map_unlocked(&"pantanal"), "Pantanal trancado em perfil novo")
+	ok(Profile.is_map_unlocked(&"mato_grosso"), "mapa sem requires sempre aberto")
+	ok(not Profile.is_map_unlocked(&"nao_existe"), "mapa inexistente nao abre")
+	eq(Profile.get_unlocked_contract_count(&"pantanal"), 0, "trancado nao tem contrato aberto")
+	ok(not Profile.is_contract_unlocked(&"pantanal", 0), "contrato 1 do mapa trancado")
+	var locked: HuntRequest = Profile.build_hunt_request(&"pantanal", 0)
+	eq(locked.map_id, req_map, "pedido de mapa trancado cai no mapa de origem")
+	eq(locked.contract_index, 0, "e no contrato 1")
+
+
+func test_pantanal_unlocks_only_by_winning_the_required_contract() -> void:
+	fresh_profile()
+	var req: Dictionary = Data.get_map(&"pantanal")["requires"]
+	var req_map: StringName = StringName(str(req["map"]))
+	var idx: int = int(req["contract_index"])
+	eq(req_map, &"mato_grosso", "requires aponta para Mato Grosso")
+	eq(idx, 2, "requires aponta para o contrato 3 (O macho do milharal)")
+	_win(req_map, 0)
+	_win(req_map, 1)
+	ok(Profile.is_contract_unlocked(req_map, idx), "contrato 3 destravado")
+	ok(not Profile.is_map_unlocked(&"pantanal"), "destravar o contrato 3 nao basta")
+	_win(req_map, idx)
+	ok(Profile.is_map_unlocked(&"pantanal"), "vencer o contrato 3 abre o Pantanal")
+	ok(Profile.is_contract_unlocked(&"pantanal", 0), "contrato 1 do Pantanal aberto")
+	ok(not Profile.is_contract_unlocked(&"pantanal", 1), "contrato 2 do Pantanal ainda trancado")
+	var open: HuntRequest = Profile.build_hunt_request(&"pantanal", 0)
+	eq(open.map_id, &"pantanal", "pedido do Pantanal passa depois de destravar")
+	fresh_profile()
+	ok(not Profile.is_map_unlocked(&"pantanal"), "reset volta a trancar")
+
+
+func test_pantanal_contracts_follow_the_plan() -> void:
+	var totals: Array[int] = [7, 10, 13, 16, 19]
+	eq(Data.get_contract_count(&"pantanal"), 5, "5 contratos")
+	var prev_mult: float = 0.0
+	var prev_bonus: float = 0.0
+	for i: int in 5:
+		var c: Dictionary = Data.get_contract(&"pantanal", i)
+		var total: int = 0
+		for g: Dictionary in c["groups"]:
+			total += (g["members"] as Array).size()
+		eq(total, totals[i], "contrato %d: javalis" % (i + 1))
+		var h: Dictionary = c["hazards"]
+		var predators: int = int(h["caiman"]) + int(h["anaconda"])
+		ok(predators <= NetCodec.MAX_PREDATORS_PER_HUNT, "contrato %d: %d predadores <= %d" % [i + 1, predators, NetCodec.MAX_PREDATORS_PER_HUNT])
+		ok(float(c["reward_mult"]) > prev_mult and float(c["bonus_money"]) > prev_bonus, "contrato %d: premio sobe" % (i + 1))
+		prev_mult = float(c["reward_mult"])
+		prev_bonus = float(c["bonus_money"])
+	near(float(Data.get_contract(&"pantanal", 0)["reward_mult"]), 1.6, 0.001, "reward_mult inicial")
+	near(float(Data.get_contract(&"pantanal", 4)["reward_mult"]), 2.4, 0.001, "reward_mult final")
+	eq(int(Data.get_contract(&"pantanal", 0)["bonus_money"]), 4000, "bonus inicial")
+	eq(int(Data.get_contract(&"pantanal", 4)["bonus_money"]), 20000, "bonus final")
+	ok((Data.get_contract(&"pantanal", 4)["groups"][0]["members"] as Array).has("alpha"), "contrato 5 tem o alfa")

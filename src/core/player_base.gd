@@ -178,3 +178,18 @@ func bot_set_interact(_held: bool) -> void:   ## Holds/releases the interact act
 func bot_teleport(target_position: Vector3) -> void:
 	global_position = target_position
 	velocity = Vector3.ZERO
+
+
+# --- Hazards (docs/plano_pantanal.md section 4.3). False / no-op where the front is not implemented yet. ---
+## Caught by a predator: movement is locked, the look is clamped to a cone around by_position and the hunter
+## takes damage until a knife swing (or struggling, or an ally) frees them.
+func set_held(_held: bool, _by_position: Vector3) -> void:
+	pass
+
+
+func is_held() -> bool:
+	return false
+
+
+func get_status(_status: StringName) -> bool:   ## Ids.S_WADING / S_MUD / S_BLEEDING / S_SWARMED / S_HELD
+	return false

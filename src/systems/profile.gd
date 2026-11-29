@@ -235,12 +235,20 @@ func set_loadout_items(item_ids: Array[StringName]) -> bool:
 
 # --- Progression ---
 
+## Map gate: no "requires" in maps.json = true; otherwise the required contract must have been won.
+func is_map_unlocked(map_id: StringName) -> bool:
+	return _progression.is_map_unlocked(map_id)
+
+
+## 0 while the map is locked.
 func get_unlocked_contract_count(map_id: StringName) -> int:
+	if not _progression.is_map_unlocked(map_id):
+		return 0
 	return _progression.unlocked_count(map_id)
 
 
 func is_contract_unlocked(map_id: StringName, index: int) -> bool:
-	return _progression.is_unlocked(map_id, index)
+	return _progression.is_map_unlocked(map_id) and _progression.is_unlocked(map_id, index)
 
 
 func is_contract_completed(map_id: StringName, index: int) -> bool:
@@ -260,8 +268,15 @@ func get_best_crop_pct(map_id: StringName, index: int) -> float:
 
 func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest:
 	var r: HuntRequest = HuntRequest.new()
-	r.map_id = map_id
-	r.contract_index = contract_index
+	if is_map_unlocked(map_id):
+		r.map_id = map_id
+		r.contract_index = contract_index
+	else:
+		# A locked map never reaches the hunt: callers get the first map's first contract instead of null.
+		push_warning("Profile: map '%s' is locked, falling back to the first map." % map_id)
+		var ids: Array[StringName] = Data.get_map_ids()
+		r.map_id = ids[0] if not ids.is_empty() else &"mato_grosso"
+		r.contract_index = 0
 	var weapons: Array[StringName] = []
 	for id: StringName in _inventory.loadout_weapons:
 		if id != &"" and _inventory.owned_weapons.has(id) and not weapons.has(id):

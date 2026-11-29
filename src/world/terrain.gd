@@ -20,18 +20,23 @@ var _road_points: PackedVector2Array = PackedVector2Array()
 var _road_half_width: float = 2.0
 var _water_centers: PackedVector2Array = PackedVector2Array()
 var _water_radii: PackedFloat32Array = PackedFloat32Array()
+var _water_paths: Array[PackedVector2Array] = []   # per body: axis polyline of a corixo; empty = circle
 var _noise: FastNoiseLite
 var _grid_mask: PackedColorArray = PackedColorArray()   # r/g/b mask per grid vertex (index j * resolution + i)
 
 
+## water_paths (pantanal 1.0): the axis polyline of each body in the same order as water_centers; an empty
+## entry (or an empty array) means the body is the circle of always.
 func build(hm: Heightmap, crop_rects: Array[Rect2], road_points: PackedVector2Array, road_width_m: float,
-		water_centers: PackedVector2Array, water_radii: PackedFloat32Array, material: Material) -> void:
+		water_centers: PackedVector2Array, water_radii: PackedFloat32Array, material: Material,
+		water_paths: Array[PackedVector2Array] = []) -> void:
 	heightmap = hm
 	_crop_rects = crop_rects
 	_road_points = road_points
 	_road_half_width = road_width_m * 0.5
 	_water_centers = water_centers
 	_water_radii = water_radii
+	_water_paths = water_paths
 	_noise = FastNoiseLite.new()
 	_noise.seed = hm.terrain_seed + 7
 	_noise.frequency = 0.08
@@ -69,7 +74,8 @@ func _mask_at(x: float, z: float) -> Color:
 		g = maxf(g, 1.0 - smoothstep(_road_half_width, _road_half_width + ROAD_EDGE_M, d))
 	var bm: float = 0.0
 	for k: int in _water_centers.size():
-		var d2: float = p.distance_to(_water_centers[k])
+		var path: PackedVector2Array = _water_paths[k] if k < _water_paths.size() else PackedVector2Array()
+		var d2: float = WaterBody.path_distance(path, p) if path.size() >= 2 else p.distance_to(_water_centers[k])
 		bm = maxf(bm, 1.0 - smoothstep(_water_radii[k], _water_radii[k] + WET_MARGIN_M, d2))
 	return Color(r, g, bm, 1.0)
 

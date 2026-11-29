@@ -1,7 +1,9 @@
 extends Control
-## Map selection. One button per map (Map_<map_id>); unavailable maps are disabled and say "Em breve".
+## Map selection. One button per map (Map_<map_id>). Unavailable maps are disabled and say "Em breve";
+## available maps behind a "requires" gate are disabled and say which contract opens them.
 
 const CARD_HEIGHT: float = 150.0
+const LOCK_TEXT_WIDTH: float = 300.0
 
 
 func _ready() -> void:
@@ -27,7 +29,8 @@ func _build_map_button(map_id: StringName) -> Button:
 	var b: Button = UiKit.button("", "SecondaryButton", CARD_HEIGHT, &"", false)
 	b.name = "Map_%s" % map_id
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.disabled = not available
+	var unlocked: bool = Profile.is_map_unlocked(map_id)
+	b.disabled = not available or not unlocked
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.clip_text = false
 	var row: HBoxContainer = HBoxContainer.new()
@@ -54,7 +57,7 @@ func _build_map_button(map_id: StringName) -> Button:
 	texts.add_child(desc)
 
 	var status: Label
-	if available:
+	if available and unlocked:
 		var done: int = 0
 		for i: int in count:
 			if Profile.is_contract_completed(map_id, i):
@@ -62,7 +65,9 @@ func _build_map_button(map_id: StringName) -> Button:
 		status = UiKit.label("%d de %d contratos vencidos" % [done, count], "MoneyLabel")
 		b.pressed.connect(_on_map_pressed.bind(map_id))
 	else:
-		status = UiKit.label("Em breve", "HeaderLabel")
+		status = UiKit.label("Em breve" if not available else lock_text(map_id), "HeaderLabel", true)
+		if available:
+			status.custom_minimum_size.x = LOCK_TEXT_WIDTH
 		var lock: TextureRect = UiKit.icon_rect(&"lock", 48)
 		if lock != null:
 			row.add_child(lock)
@@ -70,6 +75,14 @@ func _build_map_button(map_id: StringName) -> Button:
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(status)
 	return b
+
+
+## "Conclua 'O macho do milharal' no Mato Grosso", built from the map's "requires" block.
+static func lock_text(map_id: StringName) -> String:
+	var req: Dictionary = Data.get_map(map_id).get("requires", {})
+	var req_map: StringName = StringName(str(req.get("map", "")))
+	var contract: Dictionary = Data.get_contract(req_map, int(req.get("contract_index", 0)))
+	return "Conclua '%s' no %s" % [contract.get("name", ""), Data.get_map(req_map).get("name", req_map)]
 
 
 func _on_map_pressed(map_id: StringName) -> void:

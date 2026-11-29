@@ -82,6 +82,7 @@ var _killed: int = 0
 var _player_died: bool = false
 var _abandon: bool = false
 var _map_rect: Rect2 = Rect2(-128.0, -128.0, 256.0, 256.0)
+var _water: Array[WaterBody] = []      # cached after the props step: get_water_depth_at runs every frame
 var _baits: Array[Bait] = []
 var _marks: Dictionary = {}            # boar_id -> world time when the mark expires
 var _marked_out: PackedVector3Array = PackedVector3Array()
@@ -305,6 +306,7 @@ func _assemble() -> void:
 	t = Time.get_ticks_msec()
 	_map.set_horde_layout(is_horde())
 	_map.build_props_and_water()
+	_water = _map.get_water_bodies()
 	if is_horde() and not _build_objective():
 		return
 	t = _lap("props_water", t)
@@ -1573,6 +1575,21 @@ func get_height(x: float, z: float) -> float:
 
 func get_normal(x: float, z: float) -> Vector3:
 	return heightmap.get_normal(x, z) if heightmap != null else Vector3.UP
+
+
+## Metres of water over the ground at (x, z); 0 = dry (docs/plano_pantanal.md section 3.1). The surface of a
+## body sits MapRoot.WATER_SURFACE_BELOW_RIM_M below its rim, so this is 0 at the waterline and at most
+## depth_m minus that. No allocation: the hunter asks for it every frame.
+func get_water_depth_at(x: float, z: float) -> float:
+	if heightmap == null or _water.is_empty():
+		return 0.0
+	var ground: float = heightmap.get_height(x, z)
+	var deepest: float = 0.0
+	for w: WaterBody in _water:
+		var s: Vector2 = w.sample_xz(x, z)
+		if s.x <= w.radius_m:
+			deepest = maxf(deepest, s.y - MapRoot.WATER_SURFACE_BELOW_RIM_M - ground)
+	return maxf(deepest, 0.0)
 
 
 func get_crop_rects() -> Array[Rect2]:

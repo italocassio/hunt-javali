@@ -1,0 +1,618 @@
+# Caçada ao Javali — Pantanal: mapa novo e perigos do bioma (plano e contrato)
+
+Versão do contrato: **pantanal 1.0** (jogo alvo **0.9.12 → 1.0.0**) · complementa `docs/arquitetura.md`.
+Onde este documento contradiz o contrato antigo, vale este — depois de a F0 ser aplicada em `docs/arquitetura.md`.
+
+**Pedido do dono (2026-11-28):** só existe Mato Grosso; precisamos de mais mapas. O próximo é o **Pantanal**.
+No Pantanal entram **perigos do bioma**: o pedido explícito é o **jacaré** — se o caçador entrar no rio para
+pegar o javali, o jacaré vem e ataca. O dono pediu também outros perigos que combinem com o Pantanal.
+
+**O que este plano entrega.** Um segundo mapa jogável de verdade (layout, arte, 5 contratos, progressão) e um
+**subsistema genérico de perigos** que serve para este mapa e para os próximos (Campanha Gaúcha, Triângulo
+Mineiro). O perigo não é decoração: o layout do mapa coloca **uma das lavouras do outro lado do corixo**, então
+atravessar a água é uma decisão de jogo — pela ponte (lento e exposto) ou a vau (rápido e com jacaré).
+
+Regras de sempre: mínimo necessário, nada de API inventada, relatar contrato errado. Identificadores e
+comentários em inglês, texto do jogador em PT-BR exatamente como escrito aqui.
+
+---
+
+## 0. Estado da frente — **uma fase por sessão do Claude**
+
+**Decisão do dono (2026-11-28): cada fase roda numa sessão separada do Claude.** Nenhuma sessão emenda duas
+fases. Isso é contrato, não sugestão: a sessão que abre já começa com o orçamento de uso inteiro para a fase
+dela, e esta seção é a única memória entre sessões.
+
+| Fase | Versão | Estado |
+|---|---|---|
+| F0 — contrato | — | **feita** (2026-11-28; `check_scripts` 19/19 e `unit_tests` 589/589) |
+| F1 — mapa jogável, sem perigos | 0.9.12 | **publicada** (2026-11-29) |
+| F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | a fazer |
+| F3 — jacaré | 0.9.14 | a fazer |
+| F4 — sucuri | 0.9.15 | a fazer |
+| F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
+
+### 0.1 Obrigações de toda sessão de fase
+1. **Ler primeiro:** este documento inteiro, `CLAUDE.md` e as seções de `docs/arquitetura.md` citadas na fase.
+2. **Não implementar na sessão principal.** Delegar a `game-developer` / `game-systems` / `art-director`
+   (modelo `sonnet`, salvo onde a fase manda Opus), com tarefa estreita e critérios de aceite.
+3. **Validar** com os comandos da seção 8 antes de dizer que acabou.
+4. **Publicar:** subir `config/version` em `project.godot` (sessão principal, R5), build Web, `main` +
+   `gh-pages` a partir de worktree limpo.
+5. **Fechar a sessão atualizando esta seção 0:** marcar a fase como *publicada*, com a versão, e listar em
+   "resíduos" tudo que ficou sem fazer ou sem verificar. O que não estiver escrito aqui a próxima sessão
+   não vai saber.
+
+### 0.2 Resíduos (preencher no fim de cada fase)
+**F0 (feita):** aplicado em `src/core/` (ids, 5 sinais, 7 métodos de `HuntWorld`, 3 de `PlayerBase`,
+constantes de rede, `FAUNA_DIR` + `predator_visual`, `predator_visual_base.gd` novo), espelhado em
+`tests/lib/contract_sigs.gd` e `tests/check_scripts.gd`, `data/hazards.json` semeado, e
+`docs/arquitetura.md` atualizado (§2 árvore, §6.9 tabela do Pacote B, §7.14 predadores, §8.5 nós do mapa,
+§9.12 dados, Apêndice A). Resíduos:
+- `Ids.I_RUBBER_BOOTS` ficou **fora** de propósito (ver 3.1): a sessão da F2 acrescenta o id junto com o item.
+- `PROTOCOL_VERSION` continua **1**. A F3 sobe para 2 e ajusta `tests/unit/test_net.gd:286` e o `consts` de
+  `NetCodec` em `tests/lib/contract_sigs.gd`.
+- `data/hazards.json` existe **sem leitor**: a F2 registra `"hazards"` em `Data.FILES` e valida.
+- Nada publicado na F0 (sem `config/version` novo, por não haver mudança visível).
+
+**F1 (publicada em 0.9.12, 2026-11-29).** Água em cápsula, cena do Pantanal, 5 contratos, desbloqueio pelo
+3º contrato de MT, arte do bioma. Suítes: `check_scripts` 19/19, `unit_tests` 601/601, `flow_test` 24/24,
+`playthrough` 22/22, `net_unit` 18/18, `net_test` 16/16, `minimap_selftest` 8/8. Mato Grosso conferido
+**bit-a-bit** (impressão digital de heightmap, flora, obstáculos, shapes, água e minimapa). Resíduos:
+- **Ninguém mediu na Web.** Falta `load_ab.py --throttle=4` e `mobile_probe.py`. `props_water` no desktop é
+  444 ms (MT 419), então o risco é o de sempre, não um risco novo — mas é suposição, não medição.
+- **Aguapé (`water_hyacinth`) existe e não é usado.** Flora na superfície da água exige bandeira nova no
+  `FloraZone` e caminho de Y alternativo no `FloraScatter`. Fica para uma passada de decoração.
+- **Ninho de marimbondo** entrou só como `HazardSpot`; o visual (que é feito para pendurar) a F2 instancia
+  com `PropSpawn.height_offset_m`.
+- **Água por bioma nasceu aqui** (`ScenePaths.water_material`, `MapRoot.map_id`,
+  `assets/materials/water_pantanal.tres`): a água do cerrado lia como barro no Pantanal. Só o Pantanal
+  declara `map_id`, então Mato Grosso segue no material compartilhado.
+- **Barranco escavado continua marrom-avermelhado** (vem do `terrain.gdshader`, compartilhado). Combina com
+  o atoleiro da F2, então deixei. Mexer ali mudaria Mato Grosso.
+- `tests/shots/map_shot.tscn` é novo: renderiza o mundo montado de verdade de qualquer mapa, em janela. Foi
+  ele que pegou o bioma lavado — **a F2 e a F3 devem olhar o mapa com ele antes de publicar**, porque
+  headless não desenha e nenhuma suíte reprova feiura.
+
+---
+
+## 1. Restrições duras (não negociáveis)
+
+| # | Restrição | Onde |
+|---|---|---|
+| R1 | **Dano no caçador é julgado na máquina da vítima.** `RemoteHunter.apply_damage` é no-op; o dono do caçador aplica e reporta. Todo perigo segue essa regra: zona (lama, arraia, marimbondo) é 100% local, sem protocolo | `src/player/remote_hunter.gd:178`, `src/boars/boar.gd:985` |
+| R2 | **Nenhum corpo de física novo.** Javalis e cães já andam por steering, sem `CharacterBody3D` (§8.6). Predador segue a mesma regra: posição integrada, Y = `get_height`, presença só por `HitZone` | `docs/arquitetura.md` §8.6, §13.1 ("0 corpos de IA") |
+| R3 | ≤ 200 shapes estáticas, ≤ 165 draw calls típicos, ≤ 6 partículas ativas. Predadores entram no orçamento: **≤ 4 vivos**, ≤ 1200 tris cada | §13.1 |
+| R4 | Javalis e cães tratam água como **obstáculo** do `ObstacleGrid`: não nadam. O jacaré só ameaça o caçador | `src/world/water_body.gd`, §8.6 |
+| R5 | `project.godot` e `export_presets.cfg` são da sessão principal. **Nenhuma ação de input nova**: soltar-se usa o golpe de faca (`fire`) que já existe | `CLAUDE.md` |
+| R6 | Arte 100% procedural. Nenhum PNG novo. O fundo pintado do menu do Pantanal, se houver, vem do dono | `CLAUDE.md` |
+| R7 | Registro novo na rede exige **`PROTOCOL_VERSION` 1 → 2**: cliente antigo ignoraria o registro e dessincronizaria. Conferir na F0 que o lobby recusa versão diferente | `src/core/net_codec.gd:5` |
+| R8 | Morte em modo contrato encerra a caçada (`DEFEAT_DEATH`) — não existe "no solo" fora da horda. Logo: **nenhum perigo mata de vida cheia**. Teto de dano de um encontro inteiro: 65 | §8.8 |
+| R9 | Adicionar mapa é **dado + cena, sem código novo** (§8.5). O que exigir código novo (água em corixo, vau, perigos) é mudança de engine, não do mapa — e entra nas fases certas | §8.5 |
+
+---
+
+## 2. Os perigos (catálogo e escolha)
+
+Oito candidatos levantados, cinco escolhidos. O critério foi: **autêntico do Pantanal**, **evitável por decisão
+do jogador**, **barato no celular** e **legível em 1 segundo** (o jogador precisa entender o que o machucou).
+
+| Perigo | O que faz | Custo | Fase |
+|---|---|---|---|
+| **Jacaré-do-pantanal** | Pedido do dono. Vive no corixo e nas baías. O caçador que entra na água funda é perseguido, mordido e **preso**: dano por segundo e arrasto para o fundo. Sai com a faca | alto (IA + presa + rede) | **F3** |
+| **Atoleiro** | Faixas de lama na vazante e nas margens: velocidade ×0,45, sem corrida, fôlego drenando e **passo barulhento** (chama javali). Nenhuma IA | baixo | **F2** |
+| **Ferrão de arraia** | Pisar na água rasa pode render um ferrão: dano + **sangramento** até usar o kit. Faz a margem ser respeitada, não só o fundo | baixo | **F2** |
+| **Marimbondos** | Ninhos nas árvores da cordilheira. Tiro perto ou encostar solta a nuvem: dano por segundo, visão embaçada, mira tremendo. Só sai correndo — e correr faz barulho | baixo | **F2** |
+| **Sucuri** | Escondida no piri da margem. Agarra de perto (reusa a presa do jacaré), arrasta para a água, sai com a faca. Dá o aviso: assobio a 6 m | médio (reusa F3) | **F4** |
+| Fauna protegida + multa | Capivara, tuiuiú e cervo-do-pantanal passeando. Atirar sem ser atacado = multa em R$. Fecha o tema "salvar a lavoura **e a fauna**" | médio (arte) | **F5** |
+| Onça-pintada | **Fora desta frente por decisão do dono:** ela é o destaque de um mapa futuro, e **o caçador não a mata** — quando entrar, entra como presença, não como alvo | — | **não entra** |
+| Enchente com nível subindo | Mapa mudando no meio da caçada. Caro em terreno, água e minimapa | alto | **descartado** |
+
+**Decisão de desenho que vale para todos:** o perigo tem sempre (1) **aviso** antes do dano, (2) **rota
+alternativa** (a ponte, a margem rasa, a volta pela cordilheira) e (3) **resposta do jogador** (faca, kit,
+correr). Perigo sem resposta é castigo, e castigo faz o jogador fechar a aba.
+
+### 2.1 Por que estes, e não mais
+Cinco perigos já dão ao Pantanal uma gramática própria: **a água é inimiga, o chão é inimigo, o ar é inimigo**.
+Cada um ataca um recurso diferente — vida (jacaré), fôlego e silêncio (atoleiro), vida ao longo do tempo
+(arraia), mira (marimbondo). Um sexto na primeira entrega só diluiria a leitura.
+
+---
+
+## 3. Arquitetura: o subsistema de perigos
+
+Tudo novo mora em `src/world/hazards/` (dono: **game-developer**, Pacote B) e em `data/hazards.json`
+(dono: **game-systems**). Nenhum número no código.
+
+```
+src/world/hazards/
+├── hazard_manager.gd     Node3D. Montado pelo HuntController numa etapa nova de carregamento.
+│                         Lê as marcações da cena, aplica efeitos de zona ao caçador local a 10 Hz
+│                         e roda os predadores. Em rede, só o anfitrião decide os predadores.
+├── hazard_zone.gd        Marker3D. points (PackedVector2Array local) + radius_m. Vazio = círculo.
+│                         kind = &"mud". Mesma geometria de cápsula da água (4.1).
+├── hazard_spot.gd        Marker3D. kind = &"anaconda" | &"wasp_nest". Ponto fixo, raio de gatilho.
+└── predator.gd           Node3D. Máquina de estados + Steering (reusa src/boars/steering.gd).
+    predator_puppet.gd    Réplica do cliente (espelha src/boars/boar_puppet.gd).
+```
+
+**Ajuste de fase (decidido ao rodar a F1):** `hazard_zone.gd` e `hazard_spot.gd` nascem **na F1**, só com os
+`@export`, sem lógica nenhuma. Motivo: assim o layout do Pantanal nasce completo (`MudZones`, `HazardSpots`,
+`PredatorSpawns` já posicionados) e a F2 não reabre a cena do mapa — ela só acrescenta comportamento. A F2
+faz o `hazard_manager.gd`; a F3, o `predator.gd` e o `predator_puppet.gd`.
+
+**Por que um gerente único e não um nó por perigo:** 10 Hz num laço só, sem alocação por frame (§13.1), e um
+único ponto onde a autoridade de rede é decidida. Zona é geometria pura — não precisa de nó ativo na cena.
+
+### 3.1 O que a F0 acrescenta ao contrato (`docs/arquitetura.md`, dono: sessão principal)
+
+`src/core/ids.gd`:
+```gdscript
+# Hazards (docs/plano_pantanal.md)
+const H_CAIMAN: StringName = &"caiman"
+const H_ANACONDA: StringName = &"anaconda"
+const H_STINGRAY: StringName = &"stingray"
+const H_WASPS: StringName = &"wasps"
+const H_MUD: StringName = &"mud"
+# Predator states (prefixo PS_, como BS_ do javali e DS_ do cão)
+const PS_SUBMERGED: StringName = &"submerged"
+const PS_BASKING: StringName = &"basking"
+const PS_STALK: StringName = &"stalk"
+const PS_LUNGE: StringName = &"lunge"
+const PS_HOLD: StringName = &"hold"
+const PS_RETREAT: StringName = &"retreat"
+# Hunter statuses (HUD)
+const S_WADING: StringName = &"wading"
+const S_MUD: StringName = &"mud"
+const S_BLEEDING: StringName = &"bleeding"
+const S_SWARMED: StringName = &"swarmed"
+const S_HELD: StringName = &"held"
+```
+**Achado da F0:** `I_RUBBER_BOOTS` **não** entra aqui antes da F2 — `tests/unit/test_data.gd` exige que todo
+`Ids.I_*` já exista em `data/equipment.json`. O id e o item nascem juntos na F2, e como `src/core/` é da
+sessão principal, é a sessão da F2 que acrescenta o id (e o espelho em `tests/lib/contract_sigs.gd`).
+
+`src/core/game_events.gd` (só declara sinais):
+```gdscript
+# Hazards (docs/plano_pantanal.md)
+signal hazard_warning(kind: StringName, position: Vector3)          # HUD: aviso + som, antes do dano
+signal hunter_status_changed(slot: int, status: StringName, on: bool)
+signal hunter_held(slot: int, kind: StringName)                      # preso pelo jacaré/sucuri
+signal hunter_freed(slot: int, kind: StringName)
+signal predator_killed(kind: StringName, position: Vector3)
+```
+
+`src/core/hunt_world.gd` (API lida por HUD, drone, minimapa e testes):
+```gdscript
+func get_water_depth_at(_x: float, _z: float) -> float: return 0.0   # 0 = seco
+func is_in_mud(_x: float, _z: float) -> bool: return false
+func get_predator_ids() -> PackedInt32Array: return PackedInt32Array()
+func get_predator_position(_id: int) -> Vector3: return Vector3.INF
+func get_predator_kind(_id: int) -> StringName: return &""
+func get_predator_state(_id: int) -> StringName: return &""
+func get_hazard_spots(_kind: StringName) -> PackedVector3Array: return PackedVector3Array()
+```
+
+`src/core/player_base.gd`:
+```gdscript
+func set_held(_held: bool, _by_position: Vector3) -> void: pass   # trava o movimento, limita o olhar
+func is_held() -> bool: return false
+func get_status(_status: StringName) -> bool: return false         # wading/mud/bleeding/swarmed/held
+```
+`heal()` passa a **limpar `bleeding`** (é a resposta comprada do jogador ao ferrão).
+
+`src/core/net_codec.gd` (R7: `PROTOCOL_VERSION` → 2):
+```gdscript
+const R_PREDATOR: int = 0x31      # no H_SNAPSHOT: id u8, kind u8, x/z u16, yaw u8, state u8, target_slot u8
+const EV_PREDATOR_DEATH: int = 0x32
+const EV_HUNTER_HELD: int = 0x33   # slot u8, kind u8, on u8
+const C_GRAB_ESCAPE: int = 0x47    # cliente avisa o anfitrião que se soltou
+const MAX_PREDATORS_PER_HUNT: int = 4
+const PREDATOR_KINDS: Array[StringName] = [&"caiman", &"anaconda"]
+const PREDATOR_STATES: Array[StringName] = [&"submerged", &"basking", &"stalk", &"lunge", &"hold", &"retreat"]
+```
+**Achado da F0 sobre o R7:** `server/rooms.js:154` já recusa `join` cujo `v` **ou** `proto` difira do
+anfitrião (há teste: `rooms.test.js`, "version and proto mismatch"). Como o `v` é a versão do jogo, sala
+misturando builds já é impossível hoje. Subir `PROTOCOL_VERSION` para 2 na F3 continua valendo (cinto e
+suspensório, custo de duas linhas de teste), mas não é a única trava. Na F0 as constantes entraram com
+`PROTOCOL_VERSION` ainda em **1**: nada delas vai ao fio antes da F3.
+
+`src/core/scene_paths.gd`:
+```gdscript
+const FAUNA_DIR: String = "res://assets/models/fauna/"
+static func predator_visual(kind: StringName) -> String: return FAUNA_DIR + String(kind) + "_visual.tscn"
+```
+E `src/core/predator_visual_base.gd` (espelha `dog_visual_base.gd`: origem no chão, frente -Z,
+`set_state(state)`, `play_attack()`, `get_zone_boxes()` para as `HitZone` de cabeça e corpo).
+
+A §8.5 ganha os nós novos da cena de mapa:
+```
+├── Water (Node3D) → WaterBody …     points = corixo (cápsula); vazio = baía (círculo de hoje)
+├── MudZones (Node3D) → HazardZone …
+├── HazardSpots (Node3D) → HazardSpot …
+└── PredatorSpawns (Node3D) → Marker3D …   dentro de um WaterBody
+```
+
+---
+
+## 4. Mudanças de engine que o Pantanal exige
+
+### 4.1 Água em corixo: `WaterBody` vira cápsula (F1)
+Hoje `WaterBody` é um círculo (`radius_m`). O Pantanal é feito de **corixos** — canais compridos. Mudança
+mínima: `@export var points: PackedVector2Array` em XZ local; vazio mantém o círculo de hoje (zero regressão
+em Mato Grosso). A distância passa a ser **distância até a polilinha**, e isso serve aos quatro consumidores:
+
+- **Terreno** (`map_root.build_heightmap` — o rascunho dizia `build_props_and_water`, que é onde a água é
+  *montada*, não onde o terreno é cavado): cava `depth_m` onde a distância ≤ `radius_m`, com o `POND_BLEND_M`
+  de hoje. Custo: 129² amostras × ~12 segmentos ≈ 200 k operações, uma vez na carga.
+- **Malha da água**: círculo continua `PlaneMesh`; corixo vira fita de quads ao longo da polilinha, 0,3 m
+  abaixo da borda, 1 draw call. O material `assets/materials/water.tres` não muda.
+- **ObstacleGrid**: círculos ao longo da polilinha, mas **só do núcleo fundo** (`radius_m` menos a faixa rasa).
+  Consequência de jogo, deliberada: **o javali entra na margem rasa** e fica lá fuçando, obrigando o caçador a
+  molhar o pé para acertá-lo. É exatamente a cena que o dono descreveu.
+- **Minimapa** (`minimap_baker`): mesma função de distância; as cores `water`, `water_edge` e `wet` já existem
+  em `game.json`.
+
+### 4.2 Vau: o caçador na água (F2)
+Hoje a água não faz nada com o jogador — ele só desce no terreno cavado. Passa a ter três faixas por
+profundidade (`hazards.json.wading`): seco, **raso** (< 0,4 m: ×0,75, respingo, barulho) e **fundo**
+(≥ 0,9 m: ×0,45, sem corrida, fôlego drenando, mira instável). **Nadar fica fora do escopo**: nenhum corpo
+d'água do mapa passa de 1,8 m e o caçador atravessa a pé (medido na F1: corixo 1,30 m, baía grande 0,90 m,
+baía seca 1,09 m). Isso evita câmera submersa, shader de tela e um estado de movimento inteiro.
+
+**Armadilha achada na F1, obrigatória para a F2:** `HuntWorld.get_water_depth_at(x, z)` é consulta de
+terreno em XZ — **sobre a pinguela ela devolve 1,27 m**, porque embaixo da ponte há água. O efeito de vau tem
+de comparar também o **Y dos pés** com a lâmina (`WaterBody.get_rim_at(x, z)` menos
+`MapRoot.WATER_SURFACE_BELOW_RIM_M`). Sem isso, andar na ponte dá sensação de estar dentro da água — e a
+ponte é justamente a rota que deveria ser segura.
+
+### 4.3 Preso (F3, reusado na F4)
+`set_held(true, pos)`: movimento travado, olhar limitado a um cone de 45°, dano por segundo, arrasto para a
+água. Sair: **golpe de faca** (todo mundo tem faca nível 1, preço 0 em `data/upgrades.json` — a faca nível 4
+solta num golpe só, o que vende a melhoria), **se debater** (`struggle_s`, mais lento) ou **o companheiro
+atirar**. Precedente pronto: o estado "no solo" da horda nível 2 já tem entrada travada e revive. Em rede,
+`EV_HUNTER_HELD` serve para o aliado ver e socorrer.
+
+---
+
+## 5. Dados
+
+### 5.1 `data/hazards.json` (novo, validado em `data_registry`)
+```json
+{
+  "version": 1,
+  "wading": {"shallow_depth_m": 0.4, "deep_depth_m": 0.9, "shallow_speed_mult": 0.75, "deep_speed_mult": 0.45,
+             "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0},
+  "mud": {"speed_mult": 0.45, "blocks_sprint": true, "stamina_drain_per_s": 8.0, "noise_radius_m": 14.0},
+  "stingray": {"max_depth_m": 0.6, "grace_s": 3.0, "chance_per_s": 0.06, "cooldown_s": 20.0,
+               "damage": 12.0, "bleed_per_s": 1.5, "bleed_s": 20.0, "bleed_speed_mult": 0.8,
+               "boots_chance_mult": 0.5, "boots_item_id": "rubber_boots"},
+  "wasps": {"trigger_radius_m": 2.5, "shot_radius_m": 3.0, "damage_per_s": 4.0, "duration_s": 6.0,
+            "escape_distance_m": 15.0, "sway_mult": 2.0},
+  "grab": {"look_half_angle_deg": 45.0, "knife_escape_damage": 60.0, "struggle_s": 6.0},
+  "predators": [
+    {"id": "caiman", "name": "Jacaré", "health": 220.0, "notice_s": 2.0, "notice_depth_m": 0.5,
+     "stalk_speed_mps": 2.5, "lunge_speed_mps": 7.0, "lunge_telegraph_s": 0.9, "lunge_damage": 15.0,
+     "hold_damage_per_s": 8.0, "drag_speed_mps": 1.2, "retreat_s": 6.0, "shore_margin_m": 2.0,
+     "warn_radius_m": 25.0, "reward_money": 0},
+    {"id": "anaconda", "name": "Sucuri", "health": 120.0, "notice_s": 0.4, "notice_depth_m": 0.0,
+     "trigger_radius_m": 1.8, "single_use": true,
+     "stalk_speed_mps": 0.0, "lunge_speed_mps": 0.0, "lunge_telegraph_s": 0.5, "lunge_damage": 0.0,
+     "hold_damage_per_s": 6.0, "drag_speed_mps": 0.6, "retreat_s": 999.0, "shore_margin_m": 6.0,
+     "warn_radius_m": 6.0, "reward_money": 0}
+  ]
+}
+```
+**Por que estes números** (R8, teto de 65 de dano por encontro):
+- Jacaré: investida 15 + presa 8/s. Quem só se debate leva 6 s → 48. Total 63 < 100. De vida cheia **sempre
+  sobra**; ferido, a faca é obrigatória. Com faca nível 1 (30 de dano) são 2 golpes ≈ 1,2 s → ~25 no total.
+- `shore_margin_m` 2,0: o jacaré **nunca** passa de 2 m da água. A margem é segura, e essa promessa é o que
+  torna o perigo justo.
+- Arraia: 6% por segundo em movimento na água rasa, 3 s de carência e 20 s de recarga. Atravessar uma margem
+  de quatro passos dá ~15% de chance de ferrão; 12 de impacto + 30 de sangramento = 42, curável com o kit.
+- Marimbondo: 4/s por 6 s = 24, e dá para encurtar correndo. Dói pouco e **custa a mira**, que é pior.
+- Sucuri: 6/s, `single_use` — uma vez enfrentada, aquele ponto está resolvido. Perigo de exploração, não de
+  atrito repetido.
+
+### 5.2 `data/maps.json` — Pantanal
+`available: true`, `region: "MS"`, 5 contratos. Economia: o jogador chega aqui com a .308 ou a .30-06, então
+`reward_mult` **1,6 → 2,4** e `bonus_money` **4.000 → 20.000** (Mato Grosso termina em 1,5 / 14.500). Totais
+de javali: **7, 10, 13, 16, 19**. Escada implementada na F1: `reward_mult` 1,6/1,8/2,0/2,2/2,4,
+`bonus_money` 4.000/8.000/12.000/16.000/20.000, `crop_drain_mult` 1,0/1,1/1,25/1,4/1,7 — o dreno sobe mais
+rápido que em Mato Grosso porque a roça de lá fica depois do corixo e há **menos** javalis: a pressão na
+lavoura vem do relógio, não da quantidade. O contrato 1 paga ~5.500 e o 5 paga ~29.000 (até ~35.000 com tiro
+limpo); de propósito, o contrato 1 rende **menos** que o 3º de Mato Grosso, porque é o contrato de aprender
+a água. Campo novo por contrato, lido pelo `HazardManager`:
+```json
+"hazards": {"caiman": 2, "anaconda": 0, "stingray": true, "wasps": true}
+```
+Rampa implementada na F1 (o rascunho pedia 3 jacarés + 2 sucuris no contrato 5, o que soma 5 e **estoura** o
+teto de `MAX_PREDATORS_PER_HUNT` = 4; o jacaré é o perigo-assinatura e o contrato chama-se "O dono do
+corixo", então quem cedeu foi a sucuri):
+
+| Contrato | Jacarés | Sucuris | Arraia | Marimbondos |
+|---|---|---|---|---|
+| 1 | 1 | 0 | não | não |
+| 2 | 1 | 0 | sim | não |
+| 3 | 2 | 1 | sim | sim |
+| 4 | 2 | 1 | sim | sim |
+| 5 | 3 | 1 | sim | sim |
+
+O contrato 1 não tem arraia nem marimbondo: ele ensina só o vau. `data_registry` valida a soma de predadores
+≤ `MAX_PREDATORS_PER_HUNT`. Os dois `HazardSpot` de sucuri do mapa são posições **possíveis**: com 1 sucuri
+no contrato, um dos dois pontos fica vazio (e o jogador não sabe qual).
+
+Nomes e descrições (PT-BR, texto final):
+
+| # | Nome | Descrição |
+|---|---|---|
+| 1 | Retiro do corixo | "Uma vara pequena na roça de cá. O corixo ainda não precisa ser atravessado." |
+| 2 | A roça do outro lado | "A vara passou para a roça de lá. Só o corixo separa você dela." |
+| 3 | Vazante alagada | "A água subiu e o atoleiro tomou o caminho curto. Dois jacarés no corixo." |
+| 4 | Duas margens | "Varas chegando pelas duas margens, quase sem pausa." |
+| 5 | O dono do corixo | "O cachaço alfa comanda a vara. E o corixo tem dono." |
+
+### 5.3 Desbloqueio do mapa (**decidido: só depois do 3º contrato de Mato Grosso**)
+`Progression` só guarda contratos; disponibilidade vem do dado. Implementação na **F1**:
+- `data/maps.json`, no Pantanal: `"requires": {"map": "mato_grosso", "contract_index": 2}`.
+- `Profile.is_map_unlocked(map_id) -> bool` (dono: game-systems): sem `requires`, sempre true; com
+  `requires`, exige `Progression.is_completed(map, contract_index)` — isto é, **ter ganhado** "O macho do
+  milharal", não só tê-lo desbloqueado.
+- `src/ui/map_select/map_select.gd`: mapa disponível mas trancado fica com o botão desabilitado e o texto
+  **"Conclua 'O macho do milharal' no Mato Grosso"** (hoje o desabilitado diz "Em breve"; são dois casos
+  diferentes agora).
+- `Progression.from_dict` já descarta mapa desconhecido; o save antigo abre o Pantanal trancado, sem migração.
+- Teste `unit`: mapa trancado não entra em `build_hunt_request`, e destranca ao marcar a vitória do contrato 3.
+
+### 5.4 `data/equipment.json` — perneira de borracha (**decidido: entra na F2**)
+Entrada nova no fim de `items`, com todos os campos do esquema de hoje (`kind: "passive"`, como o colete):
+```json
+{"id": "rubber_boots", "name": "Perneira de borracha", "short_name": "Perneira",
+ "description": "Perneira grossa até o joelho. Na água rasa, metade do risco de ferrão de arraia.",
+ "kind": "passive", "price": 1200, "currency": "money", "max_per_hunt": 1,
+ "effect": {"sting_chance_mult": 0.5}}
+```
+Passivo e ocupa um espaço de mochila, como o colete. Efeito: o `HazardManager` multiplica
+`stingray.chance_per_s` por `effect.sting_chance_mult` quando o item está no loadout (`hazards.json` guarda o
+padrão `boots_chance_mult`/`boots_item_id` para o caso de o item faltar). É a resposta comprável ao único
+perigo que não dá para ver chegando — e vale 1.200 e não mais porque quem não compra ainda tem o kit.
+
+---
+
+## 6. O mapa (F1)
+
+`src/world/maps/pantanal/pantanal_map.tscn`, 256 m, −128…128. **Terreno chapado**: `height_amplitude_m` 3,0,
+`terrain_seed` 7. O relevo do Pantanal não é morro: é cordilheira de mata sobre chão quase plano, e isso se lê
+pela vegetação, não pela altura.
+
+- `PlayerSpawn` (−70, 0, −60), olhando +Z (para a roça de cá).
+- **Corixo** (`WaterBody`, `points` (−128,−20) → (−40,−10) → (10,20) → (60,55) → (128,80), **`radius_m` 5,0**,
+  `depth_m` 1,6): corta o mapa de oeste a nordeste, **10 m de largura**.
+  (Era 7,0 no primeiro rascunho. Medido na F1: a pinguela entregue tem 12 m de vão, então 14 m de canal
+  deixaria a ponte sem alcançar as margens. A 10 m a ponte sobra 1 m em cada barranco, e a travessia a vau
+  continua longa o bastante para o jacaré da F3 ter tempo de chegar.)
+- **Baía grande** (−80, 40) raio 22, `depth_m` 1,2, aguapé na superfície. **Baía seca** (85, −60) raio 16,
+  `depth_m` 1,4.
+- **Ponte** (`footbridge`): a rota segura, lenta e exposta. O rascunho dizia (−20, −4), que está 5,15 m fora
+  do eixo da água; a F1 centrou no ponto do eixo mais próximo, **(−22,65; 0,41), yaw 1,0304 rad**
+  (perpendicular ao canal), com o **topo do deck exatamente no nível da borda** (`height_offset_m` −0,4).
+- **Roças** (ambas `corn`; **decidido pelo dono:** milho nas duas, sem arte de lavoura nova): as coordenadas
+  do rascunho estavam geometricamente erradas — (55, 5) cai no **mesmo lado** do corixo que a roça de cá, e
+  (−55, −25) 60×50 era atravessada pela própria água. A F1 corrigiu para **roça de cá (−55, −42), 60×34** e
+  **roça de lá (−20, 68), 50×40**, em margens opostas de verdade. É a decisão central do mapa: defender a de
+  lá exige atravessar.
+- **Retiro**: `farmhouse` (−95, −95), `barn` (−70, −100), `water_tank` (−105, −88), `feed_trough` (−80, −78),
+  cerca e `gate`. Tudo prop que já existe: zero arte nova.
+- `SpawnZones`: (0, 115), (115, 60), (−110, 95), (110, −110). `RetreatZones` nas cordilheiras.
+- `MudZones`: polilinha pela margem interna do corixo e outra entre a baía grande e o corixo, raio 9.
+- `HazardSpots`: 2 `anaconda` nas margens das baías; 3 `wasp_nest` nas cordilheiras.
+- `PredatorSpawns`: 3 no corixo, 1 na baía seca.
+- `base_flora`: grass_tuft 3000, shrub 200, caranda 70, cerrado_tree 50, ipe 10, termite_mound 20;
+  `reed_clump` 400 só em `FloraZone` de margem.
+- Estrada de terra do retiro até a ponte.
+
+**Arte nova (art-director), mínima:**
+
+| id | O que é | Tris máx |
+|---|---|---|
+| `caranda` (flora) | palmeira carandá 10 m, tronco r 0,22, leque 5 m | 600 |
+| `reed_clump` (flora) | moita de piri/taboa 1,6 m de margem | 60 |
+| `water_hyacinth` (flora) | aguapé: tapete chato sobre a água, 2×2 m | 20 |
+| `footbridge` (prop) | pinguela de madeira 12 × 1,2 × 1,5 | 700 |
+| `wasp_nest` (prop) | ninho de marimbondo pendurado, 0,5 m | 200 |
+| `caiman_visual` (fauna) | jacaré 2,4 m; submerso (só olhos + marola), nadando, bocada | 1200 |
+| `anaconda_visual` (fauna) | sucuri 4 m enrodilhada no piri; ataque e aperto | 1000 |
+| `pantanal_env` | céu úmido, névoa alta, sol de fim de tarde, verde-azulado | — |
+
+Som novo: `amb_pantanal_loop`, `caiman_hiss`, `water_splash`, `mud_step`, `wasp_swarm`, `sting_hit`,
+`snake_hiss`.
+
+**Fundo dos menus (decidido):** o Pantanal **reusa os fundos pintados do cerrado** (`assets/ui/*_cerrado.png`)
+na F1. O dono pinta o PNG do Pantanal depois e manda; na hora que chegar, é só trocar o caminho — nada de
+gerar imagem (R6). Portanto nenhuma fase depende desse PNG.
+
+---
+
+## 7. HUD e toque
+
+- Faixa de status (ícones): **vau**, **atoleiro**, **sangrando**, **marimbondos**, **preso**. Reusa o padrão
+  da faixa de 1.5.
+- Aviso: `hazard_warning` → mensagem curta + som. Textos: **"Jacaré na água!"**, **"Atoleiro."**,
+  **"Ferrão de arraia!"**, **"Marimbondos!"**, **"Sucuri!"** e, preso, **"Esfaqueie para se soltar!"**.
+- Minimapa: a água de corixo e as faixas de lama aparecem (as cores já existem). Jacaré **não** aparece —
+  exceto para o **drone batedor**, que passa a marcar predadores junto com os javalis. Sinergia de graça com
+  um item que o jogador já compra.
+- Toque: nenhum botão novo. Preso, o botão de tiro vira o golpe de faca com o rótulo do aviso.
+  `python tests/web/mobile_probe.py` é obrigatório na F3.
+
+---
+
+## 8. Fases, entregas e validação
+
+| Fase | Entrega | Versão | Agente |
+|---|---|---|---|
+| **F0** | Contrato: a seção 3.1 aplicada em `docs/arquitetura.md` e em `src/core/`; esqueleto de `data/hazards.json`; conferir R7 (lobby recusa protocolo diferente) | — | sessão principal |
+| **F1** | **Pantanal jogável, sem perigos.** `WaterBody` em cápsula (4.1), cena do mapa, arte do bioma, 5 contratos, `available: true`, desbloqueio (5.3) | **0.9.12** | game-developer (mapa + água) + art-director (arte) + game-systems (dados) |
+| **F2** | **Perigos sem IA.** Vau (4.2), atoleiro, arraia, marimbondos, `HazardManager`, faixa de status, minimapa, **perneira na loja** (5.4) | **0.9.13** | game-developer + game-systems |
+| **F3** | **Jacaré.** `Predator`, presa (4.3), rede (R7), drone marcando predador | **0.9.14** | game-developer em **Opus** (IA e rede são caminho crítico) |
+| **F4** | **Sucuri.** Reusa presa e predador | **0.9.15** | game-developer |
+| **F5** | Fecho: **porco-monteiro** (tipo novo em `boars.json`, mais magro e rápido — o javali do Pantanal) e **fauna protegida com multa**. Sem onça | **1.0.0** | game-systems + game-developer |
+
+**Uma fase por sessão** (seção 0). Cada sessão termina com a fase publicada e a seção 0 atualizada.
+
+**Validação de cada fase** (da raiz, nesta ordem, só os passos afetados):
+```bash
+tools/godot.sh --headless --path . --import
+tools/godot.sh --headless --path . res://tests/check_scripts.tscn
+tools/godot.sh --headless --path . res://tests/unit_tests.tscn
+tools/godot.sh --headless --fixed-fps 60 --path . res://tests/flow_test.tscn
+tools/godot.sh --headless --fixed-fps 60 --path . res://tests/playthrough.tscn
+```
+
+**Testes novos (qa-tester):**
+- `unit`: geometria da cápsula de água (distância, cavação, obstáculo só do núcleo); validação de
+  `hazards.json` e do campo `hazards` dos contratos; faixas do vau; rolagem da arraia com semente fixa;
+  máquina de estados do predador (submerso → perseguir → investir → presa → recuar) sem cena.
+- `flow_test`: carregar o Pantanal, atravessar a ponte, entrar na água, ser preso, soltar-se com a faca.
+- `playthrough`: ganhar o contrato 1 do Pantanal com bot, sem morrer de perigo.
+- `net_test`: predador replicado no cliente; aliado recebe `EV_HUNTER_HELD`; cliente escapa via
+  `C_GRAB_ESCAPE`.
+- `shots`: screenshot do corixo com janela, para o dono aprovar o bioma antes da F2.
+
+**Critérios de aceite da frente:**
+1. Mato Grosso não muda em nada (mesmo layout, mesma água, mesmos números) — regressão medida no playthrough.
+2. 30+ fps no corixo em celular intermediário; etapa de carga `props_water` ≤ 700 ms com
+   `load_ab.py --throttle=4`.
+3. Nenhum perigo mata de vida cheia (R8), e todos avisam antes de doer.
+4. Atravessar o corixo a vau é mais rápido **e** mais perigoso que a ponte: as duas rotas têm uso.
+5. Co-op: dois caçadores, um preso pelo jacaré, o outro mata o jacaré e solta — sem dessincronia.
+
+---
+
+## 9. Decisões do dono (2026-11-28, **fechadas**)
+
+| # | Decisão | Onde entra |
+|---|---|---|
+| 1 | Pantanal abre **só depois de ganhar o 3º contrato** de Mato Grosso ("O macho do milharal") | 5.3, F1 |
+| 2 | **Milho** nas duas roças. Arroz alagado não entra | 6, F1 |
+| 3 | **Perneira de borracha entra na F2** | 5.4, F2 |
+| 4 | **Onça-pintada fora desta frente.** Ela é destaque de um mapa futuro e **o caçador não a mata** — quando entrar, entra como presença, nunca como alvo. Nada de onça no Pantanal, nem em 1.0.0 | 2 (catálogo) |
+| 5 | Menu do Pantanal **reusa o fundo do cerrado**; o dono pinta o PNG depois e manda | 6 |
+| 6 | **Cada fase roda numa sessão separada do Claude** | 0 |
+
+Consequência da nº 4 que vale registrar: a fauna protegida da F5 (capivara, tuiuiú, cervo) é bicho que o
+jogador **pode** matar e levar multa por isso. A onça é diferente — ela não está nessa lista porque não é
+alvo de jeito nenhum. Se um dia um mapa tiver onça, ela não terá `HitZone`.
+
+---
+
+## Apêndice — prompts de abertura de sessão (F2 a F5)
+
+Cole o bloco da fase na **primeira mensagem** da sessão nova. Cada prompt é autossuficiente: a sessão não vai
+ter a conversa anterior. A F1 e a F0 estão fora porque a sessão que escreveu este plano as abre.
+
+### Prompt da F2 — perigos sem IA (jogo 0.9.13)
+```text
+Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md. Rode a F2 e só a F2.
+
+Entrega: vau (seção 4.2), atoleiro, ferrão de arraia, marimbondos, o HazardManager (seção 3), a perneira de
+borracha na loja (seção 5.4), a faixa de status do HUD e a lama no minimapa (seção 7). Nada de jacaré, nada
+de sucuri, nada de predador: a F2 não tem IA nenhuma e não toca na rede (restrição R1).
+
+Duas coisas são suas, de sessão principal, porque src/core é do coordenador: acrescentar Ids.I_RUBBER_BOOTS
+junto com o item em data/equipment.json (ver o achado da F0 na seção 3.1) e espelhar isso em
+tests/lib/contract_sigs.gd. As marcações hazard_zone.gd e hazard_spot.gd e os nós MudZones/HazardSpots/
+PredatorSpawns do mapa já vieram da F1: não os recrie, só leia.
+
+Pré-requisito: a F0 e a F1 têm de estar marcadas como publicadas na seção 0 do plano. Se não estiverem, pare
+e me diga.
+
+Você coordena e não implementa: delegue a game-developer (vau, HazardManager, zonas, HUD) e a game-systems
+(data/hazards.json, perneira em data/equipment.json, validação em data_registry), modelo sonnet, com tarefa
+estreita e critérios de aceite. art-director faz som e partícula de respingo, lama e nuvem de marimbondo.
+
+Respeite: os números todos vêm de data/hazards.json (nenhum no código); nenhum perigo mata de vida cheia
+(R8); nenhuma ação de input nova (R5); project.godot é seu, não dos agentes.
+
+Armadilha achada na F1, leia a seção 4.2 antes de implementar o vau: get_water_depth_at é consulta de
+terreno em XZ e devolve 1,27 m SOBRE A PINGUELA. O vau tem de comparar o Y dos pés com a lâmina
+(WaterBody.get_rim_at menos MapRoot.WATER_SURFACE_BELOW_RIM_M), senão andar na ponte dá sensação de vau e a
+rota segura deixa de ser segura. Teste isso explicitamente. Outra pendência que a F1 deixou para você: o
+visual do ninho de marimbondo (o asset existe, tem a origem na base e é feito para pendurar; instancie-o
+pelo HazardSpot a ~3 m de altura usando PropSpawn.height_offset_m, com collision_size zero).
+
+Valide com os comandos da seção 8 e rode python tests/web/mobile_probe.py (a faixa de status mexe na tela do
+celular). Suba config/version para 0.9.13, publique main + gh-pages a partir de worktree limpo, e feche
+atualizando a seção 0 do plano (fase publicada + resíduos).
+```
+
+### Prompt da F3 — jacaré (jogo 0.9.14)
+```text
+Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md e as seções 8.6, 8.12 e 13.1
+de docs/arquitetura.md. Rode a F3 e só a F3.
+
+Entrega: o jacaré. Predator + predator_puppet (seção 3), o estado "preso" do caçador (seção 4.3), a réplica
+na rede com PROTOCOL_VERSION 1 → 2 (R7), e o drone batedor marcando predador (seção 7). A sucuri é F4: não
+faça.
+
+Pré-requisito: F2 publicada na seção 0 do plano. Se não estiver, pare e me diga.
+
+Esta fase é caminho crítico (IA + rede): delegue a game-developer em modelo OPUS, não sonnet. art-director faz
+o visual do jacaré (assets/models/fauna/caiman_visual.tscn, seção 6) e os sons, em sonnet.
+
+Respeite: sem corpo de física (R2), ≤ 4 predadores vivos (R3), o jacaré nunca passa de 2 m da água
+(shore_margin_m), dano no caçador julgado na máquina da vítima (R1), teto de 65 de dano no encontro inteiro
+(R8). Números só de data/hazards.json.
+
+Valide com os comandos da seção 8, mais tests/net_test.tscn (predador replicado, aliado recebendo
+EV_HUNTER_HELD, cliente escapando por C_GRAB_ESCAPE) e python tests/web/mobile_probe.py (preso, o botão de
+tiro vira o golpe de faca). Suba config/version para 0.9.14, publique main + gh-pages a partir de worktree
+limpo, e feche atualizando a seção 0 do plano.
+```
+
+### Prompt da F4 — sucuri (jogo 0.9.15)
+```text
+Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md. Rode a F4 e só a F4.
+
+Entrega: a sucuri. Ela reusa o Predator e o estado "preso" da F3 — se você estiver escrevendo lógica de presa
+nova, parou: é sinal de que a F3 não generalizou e isso é bug da F3, não feature da F4. A sucuri é
+single_use, fica parada no HazardSpot do piri, avisa com assobio a 6 m e arrasta devagar para a água
+(seção 5.1).
+
+Pré-requisito: F3 publicada na seção 0 do plano. Se não estiver, pare e me diga.
+
+Você coordena e não implementa: delegue a game-developer (sonnet) e a art-director (visual
+assets/models/fauna/anaconda_visual.tscn e o assobio).
+
+Respeite as mesmas restrições da F3 (R1, R2, R3, R8) e os contratos 3 e 5 do Pantanal, que são os que têm
+sucuri (seção 5.2).
+
+Valide com os comandos da seção 8. Suba config/version para 0.9.15, publique main + gh-pages a partir de
+worktree limpo, e feche atualizando a seção 0 do plano.
+```
+
+### Prompt da F5 — porco-monteiro e fauna protegida (jogo 1.0.0)
+```text
+Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md. Rode a F5 e só a F5. Esta é
+a última fase da frente do Pantanal e fecha a versão 1.0.0.
+
+Entrega 1 — porco-monteiro: tipo novo em data/boars.json (id "monteiro"), o javali do Pantanal: mais magro e
+mais rápido que o macho, presas longas, menos vida por quilo. Entra nos contratos do Pantanal substituindo
+parte dos "boar" (seção 5.2). Confira as restrições de rede de tipos de javali (índice u8) antes.
+
+Entrega 2 — fauna protegida: capivara, tuiuiú e cervo-do-pantanal passeando pelo mapa, sem combate. Atirar
+em um sem ter sido atacado = multa em R$ descontada do prêmio da caçada, com mensagem "Multa: fauna
+protegida". Números em data novo, nada no código.
+
+NÃO faça onça-pintada. Decisão do dono (seção 9, nº 4): ela é de um mapa futuro e o caçador não a mata.
+
+Pré-requisito: F4 publicada na seção 0 do plano. Se não estiver, pare e me diga.
+
+Você coordena e não implementa: delegue a game-systems (boars.json, dados e multa, balanceamento) e a
+game-developer (bichos passeando, julgamento do tiro), sonnet; art-director faz os três visuais e os sons.
+Orçamento: os bichos passivos somam ao limite de draw calls da seção 13.1 — ≤ 6 vivos no mapa.
+
+Valide com os comandos da seção 8 e rode tests/playthrough.tscn no Pantanal. Suba config/version para
+1.0.0, publique main + gh-pages a partir de worktree limpo, e feche atualizando a seção 0 do plano dizendo
+que a frente terminou.
+```

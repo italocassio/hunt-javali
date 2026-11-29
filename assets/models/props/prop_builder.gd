@@ -13,6 +13,8 @@ const MODEL_SCRIPTS: Dictionary = {
 	&"gate": "res://assets/models/props/gate_hd.gd",
 	&"corn_bait": "res://assets/models/props/corn_bait_hd.gd",
 	&"feed_trough": "res://assets/models/props/feed_trough_hd.gd",
+	&"footbridge": "res://assets/models/props/footbridge_hd.gd",
+	&"wasp_nest": "res://assets/models/props/wasp_nest_hd.gd",
 }
 
 static var _cache: Dictionary = {}

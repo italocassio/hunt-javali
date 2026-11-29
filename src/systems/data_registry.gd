@@ -341,6 +341,10 @@ func _validate() -> void:
 				total += members.size()
 			if max_alive > 0 and total > max_alive:
 				_errors.append("Data: %s has %d boars, above max_alive_boars" % [label, total])
+			if c.has("hazards"):
+				_validate_contract_hazards(c["hazards"], label)
+		if map_entry.has("requires"):
+			_validate_map_requires(map_entry, label_of_map(map_entry))
 	for pkg: Dictionary in get_gold_packages():
 		_require_fields(pkg, ["name", "price_brl", "gold"], str(pkg.get("id", "?")))
 	_require_fields(_raw["pix"], ["gateway", "pix_key", "merchant_name", "merchant_city", "redeem_secret"], "pix_config")
@@ -349,6 +353,53 @@ func _validate() -> void:
 	_validate_minimap()
 	_validate_upgrades()
 	_validate_stamina()
+
+
+func label_of_map(map_entry: Dictionary) -> String:
+	return "map '%s'" % map_entry.get("id", "?")
+
+
+# Contract "hazards" block (docs/plano_pantanal.md 5.2). Data only until the hazard phases read it.
+func _validate_contract_hazards(h: Variant, label: String) -> void:
+	if not (h is Dictionary):
+		_errors.append("Data: %s hazards must be an object" % label)
+		return
+	var hz: Dictionary = h
+	var predators: int = 0
+	for key: String in ["caiman", "anaconda"]:
+		var v: Variant = hz.get(key)
+		if not (v is int or (v is float and is_finite(v) and v == floorf(v))) or int(v) < 0:
+			_errors.append("Data: %s hazards.%s must be an integer >= 0" % [label, key])
+		else:
+			predators += int(v)
+	for key: String in ["stingray", "wasps"]:
+		if not (hz.get(key) is bool):
+			_errors.append("Data: %s hazards.%s must be true or false" % [label, key])
+	if predators > NetCodec.MAX_PREDATORS_PER_HUNT:
+		_errors.append("Data: %s has %d predators, above %d" % [label, predators, NetCodec.MAX_PREDATORS_PER_HUNT])
+
+
+# Map "requires" (docs/plano_pantanal.md 5.3): {"map": id, "contract_index": n}.
+func _validate_map_requires(map_entry: Dictionary, label: String) -> void:
+	var r: Variant = map_entry["requires"]
+	if not (r is Dictionary):
+		_errors.append("Data: %s requires must be an object" % label)
+		return
+	var req_map: String = str((r as Dictionary).get("map", ""))
+	var idx: Variant = (r as Dictionary).get("contract_index")
+	var target: Dictionary = {}
+	for other: Variant in _raw["maps"].get("maps", []):
+		if other is Dictionary and str(other.get("id", "")) == req_map:
+			target = other
+	if req_map == "" or target.is_empty():
+		_errors.append("Data: %s requires an unknown map '%s'" % [label, req_map])
+		return
+	if req_map == str(map_entry.get("id", "")):
+		_errors.append("Data: %s requires itself" % label)
+	if not bool(target.get("available", false)):
+		_errors.append("Data: %s requires a map that is not available" % label)
+	if not (idx is int or (idx is float and is_finite(idx) and idx == floorf(idx))) 			or int(idx) < 0 or int(idx) >= (target.get("contracts", []) as Array).size():
+		_errors.append("Data: %s requires.contract_index is out of range" % label)
 
 
 # Stamina (docs/plano_faca_mochila_folego.md §2.2, game.json "stamina").

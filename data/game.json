@@ -76,6 +76,7 @@
     "canopy": {
       "cerrado_tree": {"radius_m": 2.5, "color": "#3E5F2A"},
       "buriti": {"radius_m": 2.0, "color": "#4D7A34"},
+      "caranda": {"radius_m": 2.5, "color": "#5E8A3C"},
       "ipe": {"radius_m": 2.5, "color": "#C9B42A"}
     }
   },

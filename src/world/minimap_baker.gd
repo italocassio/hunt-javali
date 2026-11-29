@@ -28,6 +28,7 @@ const DEFAULT_PROP_COLORS: Dictionary = {
 const DEFAULT_CANOPY: Dictionary = {
 	"cerrado_tree": {"radius_m": 2.5, "color": "#3E5F2A"},
 	"buriti": {"radius_m": 2.0, "color": "#4D7A34"},
+	"caranda": {"radius_m": 2.5, "color": "#5E8A3C"},
 	"ipe": {"radius_m": 2.5, "color": "#C9B42A"},
 }
 const ROTATED_PROP_SIN: float = 0.7
@@ -142,18 +143,54 @@ static func _draw_water(img: Image, map: MapRoot, map_rect: Rect2, image_px: int
 	var water: Color = _color(colors["water"])
 	var edge: Color = _color(colors["water_edge"])
 	for w: WaterBody in map.get_water_bodies():
-		var cx: float = w.global_position.x
-		var cz: float = w.global_position.z
+		# Same distance function as the terrain and the obstacles: the marker for a pond, the polyline for a
+		# corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1). A channel crosses the whole map, so each
+		# row only walks the columns its band can reach (_row_span) and calls project_path directly.
 		var r: float = w.radius_m
-		var lo: Vector2i = world_to_pixel(map_rect, image_px, cx - r, cz - r)
-		var hi: Vector2i = world_to_pixel(map_rect, image_px, cx + r, cz + r)
+		var axis: PackedVector2Array = w.get_axis_path() if w.is_channel() else PackedVector2Array()
+		var center: Vector2 = w.center_xz()
+		var bounds: Rect2 = w.get_bounds_xz()
+		var lo: Vector2i = world_to_pixel(map_rect, image_px, bounds.position.x, bounds.position.y)
+		var hi: Vector2i = world_to_pixel(map_rect, image_px, bounds.end.x, bounds.end.y)
 		for py: int in range(lo.y, hi.y + 1):
 			var wz: float = map_rect.position.y + (float(py) + 0.5) * m_per_px
-			for px: int in range(lo.x, hi.x + 1):
+			var x0: int = lo.x
+			var x1: int = hi.x
+			if axis.size() >= 2:
+				var span: Vector2 = _row_span(axis, wz, r)
+				if not span.x <= span.y:
+					continue
+				x0 = maxi(world_to_pixel(map_rect, image_px, span.x, wz).x, lo.x)
+				x1 = mini(world_to_pixel(map_rect, image_px, span.y, wz).x, hi.x)
+			for px: int in range(x0, x1 + 1):
 				var wx: float = map_rect.position.x + (float(px) + 0.5) * m_per_px
-				var d: float = Vector2(wx - cx, wz - cz).length()
+				var d: float = WaterBody.project_path(axis, Vector2(wx, wz)).x if axis.size() >= 2 \
+					else Vector2(wx - center.x, wz - center.y).length()
 				if d <= r:
 					img.set_pixel(px, py, edge if d > r - m_per_px else water)
+
+
+## X interval (min, max) of the world row at wz that a channel of that radius can cover; min > max = no
+## pixel in this row. Walks each segment and takes where it crosses the band [wz - r, wz + r].
+static func _row_span(axis: PackedVector2Array, wz: float, r: float) -> Vector2:
+	var lo: float = INF
+	var hi: float = -INF
+	for i: int in axis.size() - 1:
+		var a: Vector2 = axis[i]
+		var b: Vector2 = axis[i + 1]
+		if wz + r < minf(a.y, b.y) or wz - r > maxf(a.y, b.y):
+			continue
+		var dz: float = b.y - a.y
+		var xa: float = a.x
+		var xb: float = b.x
+		if absf(dz) > 0.001:
+			var t0: float = clampf((wz - r - a.y) / dz, 0.0, 1.0)
+			var t1: float = clampf((wz + r - a.y) / dz, 0.0, 1.0)
+			xa = a.x + t0 * (b.x - a.x)
+			xb = a.x + t1 * (b.x - a.x)
+		lo = minf(lo, minf(xa, xb) - r)
+		hi = maxf(hi, maxf(xa, xb) + r)
+	return Vector2(lo, hi)
 
 
 static func _draw_crops(img: Image, map: MapRoot, map_rect: Rect2, image_px: int, m_per_px: float, cfg: Dictionary, colors: Dictionary) -> void:

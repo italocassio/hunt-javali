@@ -14,6 +14,18 @@ const BUILDING_MIN_FOOTPRINT_M: float = 1.5
 const POND_BLEND_M: float = 6.0
 const WATER_SURFACE_BELOW_RIM_M: float = 0.3
 const WATER_OBSTACLE_MARGIN_M: float = 0.5
+## Corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1): the obstacle covers only the deep core, so this
+## much of each shallow margin stays walkable. Game decision: the boar stands in the shallows and the hunter
+## has to wet his feet to reach it.
+const WATER_SHALLOW_BAND_M: float = 1.5
+## Distance between the samples of the water ribbon and of the obstacle circles along a channel axis.
+const CHANNEL_SURFACE_STEP_M: float = 8.0
+## Spacing of the rim profile of a channel: the surface follows the land at this resolution, so a long corixo
+## never becomes one plane with levees on the low stretches.
+const CHANNEL_RIM_STEP_M: float = 4.0
+## UV of the ribbon turns this much per metre around the centre of the pond UV disc, so the ripples of
+## assets/materials/water.tres vary along the channel while rim_t (distance to the shore) stays exact.
+const CHANNEL_UV_TURN_RAD_PER_M: float = 0.04
 const FLORA_CROP_MARGIN_M: float = 3.0
 const FLORA_WATER_MARGIN_M: float = 2.0
 const FLORA_PROP_MARGIN_M: float = 2.0
@@ -31,6 +43,9 @@ const FALLBACK_PROP_COLORS: Dictionary = {
 const FALLBACK_PROP_COLOR: Color = Color(0.6, 0.6, 0.6)
 const FENCE_IDS: Array[StringName] = [&"fence_segment", &"gate"]
 
+## Map this scene is (pantanal 1.0). Only used to look for biome art: ScenePaths.water_material(map_id).
+## Empty = the map uses the shared assets, which is what Mato Grosso does.
+@export var map_id: StringName = &""
 @export var map_size_m: float = 256.0
 @export var grid_resolution: int = 129
 @export var terrain_seed: int = 1
@@ -46,12 +61,11 @@ var terrain: Terrain
 var flora: FloraScatter
 
 var _shapes_used: int = 0
-var _water_rim: Dictionary = {}   # WaterBody -> rim level
 var _farm_rect: Rect2 = Rect2()
 var _has_farm_rect: bool = false
 var _prop_circles: Array[Vector3] = []   # x, z, radius (flora exclusion)
 var _block_crop_rects: Array[Rect2] = []
-var _block_water: Array[Vector3] = []     # x, z, radius
+var _block_water: Array[WaterBody] = []   # flora exclusion: no plant within radius_m + margin of a body
 var _flora_placements: Dictionary = {}    # StringName id -> PackedVector2Array (last build_flora)
 var _minimap_image: Image = null
 var _minimap_texture: ImageTexture = null
@@ -139,8 +153,61 @@ func build_heightmap() -> void:
 				heightmap.flatten_circle(Vector2(p.position.x, p.position.z),
 					p.footprint_radius_m + BUILDING_FLATTEN_EXTRA_M, BUILDING_FLATTEN_BLEND_M)
 	for w: WaterBody in get_water_bodies():
-		_water_rim[w] = heightmap.dig_bowl(Vector2(w.position.x, w.position.z), w.radius_m, w.depth_m, POND_BLEND_M)
-		obstacles.add_circle(w.position.x, w.position.z, w.radius_m + WATER_OBSTACLE_MARGIN_M)
+		if w.is_channel():
+			_dig_channel(w)
+			continue
+		var center: Vector2 = w.center_xz()
+		w.set_rim_levels(PackedFloat32Array([heightmap.dig_bowl(center, w.radius_m, w.depth_m, POND_BLEND_M)]))
+		obstacles.add_circle(center.x, center.y, w.radius_m + WATER_OBSTACLE_MARGIN_M)
+
+
+## Digs a corixo (pantanal 1.0): the rim comes from the natural terrain on the axis, so the channel follows
+## the land; across it the same bowl profile and the same POND_BLEND_M of the pond. Obstacles are circles
+## along the axis covering only the deep core (WATER_SHALLOW_BAND_M of each margin stays walkable).
+func _dig_channel(w: WaterBody) -> void:
+	var samples: int = w.rim_sample_count(CHANNEL_RIM_STEP_M)
+	var levels: PackedFloat32Array = PackedFloat32Array()
+	levels.resize(samples)
+	for k: int in samples:
+		var at: Vector2 = w.axis_at_length(float(k) * CHANNEL_RIM_STEP_M)
+		levels[k] = heightmap.get_height(at.x, at.y)
+	w.set_rim_levels(levels, CHANNEL_RIM_STEP_M)
+	var bounds: Rect2 = w.get_bounds_xz(POND_BLEND_M)
+	var spacing: float = heightmap.spacing
+	var half: float = heightmap.half
+	var i0: int = maxi(int(floor((bounds.position.x + half) / spacing)), 0)
+	var i1: int = mini(int(ceil((bounds.end.x + half) / spacing)), heightmap.resolution - 1)
+	var j0: int = maxi(int(floor((bounds.position.y + half) / spacing)), 0)
+	var j1: int = mini(int(ceil((bounds.end.y + half) / spacing)), heightmap.resolution - 1)
+	var radius: float = maxf(w.radius_m, 0.01)
+	for j: int in range(j0, j1 + 1):
+		var z: float = heightmap.grid_x(j)
+		for i: int in range(i0, i1 + 1):
+			var x: float = heightmap.grid_x(i)
+			var s: Vector2 = w.sample_xz(x, z)
+			if s.x <= radius:
+				var t: float = s.x / radius
+				heightmap.set_grid(i, j, s.y - w.depth_m * (1.0 - t * t))
+			elif s.x < radius + POND_BLEND_M:
+				var k: float = 1.0 - smoothstep(0.0, POND_BLEND_M, s.x - radius)
+				heightmap.set_grid(i, j, lerpf(heightmap.get_grid(i, j), s.y, k))
+	var core: float = maxf(w.radius_m - WATER_SHALLOW_BAND_M, 0.5)
+	for p: Vector2 in _channel_samples(w, maxf(core * 0.8, 1.0)):
+		obstacles.add_circle(p.x, p.y, core)
+
+
+## Points along the axis of a channel, at most step_m apart, first and last vertex included.
+func _channel_samples(w: WaterBody, step_m: float) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var n: int = w.axis_count()
+	for i: int in range(n - 1):
+		var a: Vector2 = w.axis_point(i)
+		var b: Vector2 = w.axis_point(i + 1)
+		var steps: int = maxi(int(ceil(a.distance_to(b) / maxf(step_m, 0.5))), 1)
+		for k: int in steps:
+			out.append(a.lerp(b, float(k) / float(steps)))
+	out.append(w.axis_point(n - 1))
+	return out
 
 
 func build_terrain() -> void:
@@ -149,14 +216,16 @@ func build_terrain() -> void:
 		rects.append(f.get_rect())
 	var centers: PackedVector2Array = PackedVector2Array()
 	var radii: PackedFloat32Array = PackedFloat32Array()
+	var paths: Array[PackedVector2Array] = []
 	for w: WaterBody in get_water_bodies():
-		centers.append(Vector2(w.position.x, w.position.z))
+		centers.append(w.center_xz())
 		radii.append(w.radius_m)
+		paths.append(w.get_axis_path() if w.is_channel() else PackedVector2Array())
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
 	var mat: Material = AssetLoader.load_resource(ScenePaths.TERRAIN_MATERIAL) as Material
-	terrain.build(heightmap, rects, road_points, road_width_m, centers, radii, mat)
+	terrain.build(heightmap, rects, road_points, road_width_m, centers, radii, mat, paths)
 	_shapes_used = TERRAIN_SHAPES
 
 
@@ -178,7 +247,7 @@ func build_props_and_water() -> void:
 			continue
 		var gx: float = p.global_position.x
 		var gz: float = p.global_position.z
-		p.global_position = Vector3(gx, heightmap.get_height(gx, gz), gz)
+		p.global_position = Vector3(gx, _prop_ground(gx, gz) + p.height_offset_m, gz)
 		var grouped: bool = false
 		if int(counts[p.prop_id]) > 1:
 			var key: String = _template_key(p, templates)
@@ -293,6 +362,15 @@ func get_horde_route_obstacles(avoid_crops: Array, crop_margin_m: float, corner_
 	return out
 
 
+## Level a prop stands on: the terrain, or the rim of the water body it is inside. The footbridge crosses a
+## dug channel and has trestles on the banks only, so snapping it to the bottom would sink it (pantanal 1.0).
+func _prop_ground(x: float, z: float) -> float:
+	for w: WaterBody in get_water_bodies():
+		if w.is_inside_xz(x, z):
+			return w.get_rim_at(x, z)
+	return heightmap.get_height(x, z)
+
+
 func _fallback_size(p: PropSpawn) -> Vector3:
 	return p.collision_size if p.collision_size != Vector3.ZERO else Vector3.ONE
 
@@ -387,9 +465,7 @@ func build_flora(density: float, sync_layout: bool = false) -> void:
 	_block_crop_rects.clear()
 	for f: CropField in get_crop_fields():
 		_block_crop_rects.append(f.get_rect().grow(FLORA_CROP_MARGIN_M))
-	_block_water.clear()
-	for w: WaterBody in get_water_bodies():
-		_block_water.append(Vector3(w.position.x, w.position.z, w.radius_m + FLORA_WATER_MARGIN_M))
+	_block_water = get_water_bodies()
 	var rect: Rect2 = get_map_rect().grow(-FLORA_EDGE_MARGIN_M)
 	for key: Variant in base_flora.keys():
 		var id: StringName = StringName(String(key))
@@ -467,8 +543,8 @@ func _flora_blocked(p: Vector2) -> bool:
 	for r: Rect2 in _block_crop_rects:
 		if r.has_point(p):
 			return true
-	for w: Vector3 in _block_water:
-		if p.distance_to(Vector2(w.x, w.y)) < w.z:
+	for w: WaterBody in _block_water:
+		if w.distance_xz(p.x, p.y) < w.radius_m + FLORA_WATER_MARGIN_M:
 			return true
 	if _has_farm_rect and _farm_rect.grow(FLORA_FARM_MARGIN_M).has_point(p):
 		return true
@@ -485,7 +561,11 @@ func _flora_blocked(p: Vector2) -> bool:
 
 
 func _build_water_meshes() -> void:
-	var water_mat: Material = AssetLoader.load_resource(ScenePaths.WATER_MATERIAL) as Material
+	var water_mat: Material = null
+	if map_id != &"":   # biome water (pantanal 1.0); missing file falls back to the shared material
+		water_mat = AssetLoader.load_resource(ScenePaths.water_material(map_id)) as Material
+	if water_mat == null:
+		water_mat = AssetLoader.load_resource(ScenePaths.WATER_MATERIAL) as Material
 	if water_mat == null:
 		var sm: StandardMaterial3D = StandardMaterial3D.new()
 		sm.albedo_color = Color(0.2, 0.42, 0.55, 0.75)
@@ -493,17 +573,70 @@ func _build_water_meshes() -> void:
 		sm.roughness = 0.2
 		water_mat = sm
 	for w: WaterBody in get_water_bodies():
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.name = "Surface"
+		mi.material_override = water_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if w.is_channel():
+			# Corixo: the marker keeps its Y and the ribbon carries the rim of each sample (pantanal 1.0).
+			mi.mesh = _channel_surface_mesh(w)
+			w.add_child(mi)
+			continue
 		var disc: CylinderMesh = CylinderMesh.new()
 		disc.top_radius = w.radius_m
 		disc.bottom_radius = w.radius_m
 		disc.height = 0.02
 		disc.radial_segments = 40
 		disc.rings = 1
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.name = "Surface"
 		mi.mesh = disc
-		mi.material_override = water_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(mi)
-		var rim: float = float(_water_rim.get(w, 0.0))
+		var center: Vector2 = w.center_xz()
+		var rim: float = w.get_rim_at(center.x, center.y)
 		w.global_position = Vector3(w.global_position.x, rim - WATER_SURFACE_BELOW_RIM_M, w.global_position.z)
+
+
+## Water surface of a corixo: one quad strip along the axis, WATER_SURFACE_BELOW_RIM_M below the rim of each
+## sample, in the local space of the marker. One ArrayMesh with one surface = 1 draw call, like the pond disc.
+## UV: the shader of assets/materials/water.tres reads the distance to the shore as the distance to the centre
+## of the pond UV disc, so each cross section is a diameter of that disc, turned a little along the channel.
+func _channel_surface_mesh(w: WaterBody) -> ArrayMesh:
+	var samples: PackedVector2Array = _channel_samples(w, CHANNEL_SURFACE_STEP_M)
+	if samples.size() < 2:
+		return null
+	var origin: Vector3 = w.global_position
+	var uv_center: Vector2 = Vector2(0.25, 0.75)
+	var uv_radius: float = 0.25
+	var verts: PackedVector3Array = PackedVector3Array()
+	var norms: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var idx: PackedInt32Array = PackedInt32Array()
+	var along: float = 0.0
+	for i: int in samples.size():
+		var at: Vector2 = samples[i]
+		if i > 0:
+			along += at.distance_to(samples[i - 1])
+		var dir: Vector2 = samples[mini(i + 1, samples.size() - 1)] - samples[maxi(i - 1, 0)]
+		if dir.length_squared() < 0.0001:
+			dir = Vector2.RIGHT
+		var side: Vector2 = Vector2(-dir.y, dir.x).normalized() * w.radius_m
+		var y: float = w.get_rim_at(at.x, at.y) - WATER_SURFACE_BELOW_RIM_M - origin.y
+		var turn: Vector2 = Vector2.from_angle(along * CHANNEL_UV_TURN_RAD_PER_M) * uv_radius
+		verts.append(Vector3(at.x + side.x - origin.x, y, at.y + side.y - origin.z))
+		verts.append(Vector3(at.x - side.x - origin.x, y, at.y - side.y - origin.z))
+		norms.append(Vector3.UP)
+		norms.append(Vector3.UP)
+		uvs.append(uv_center + turn)
+		uvs.append(uv_center - turn)
+		if i > 0:
+			# Same winding as the terrain quads (left_i, right_i, left_i+1 / right_i, right_i+1, left_i+1).
+			var b: int = (i - 1) * 2
+			idx.append_array(PackedInt32Array([b, b + 1, b + 2, b + 1, b + 3, b + 2]))
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var am: ArrayMesh = ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return am

@@ -34,6 +34,11 @@ const EV_HORDE_WAVE: int = 0x2C        # horde wave state (docs/horda.md section
 const EV_HUNTER_REVIVED: int = 0x2D    ## Horde level 2: target_slot u8, by_slot u8
 const EV_AMMO_CRATE: int = 0x2E        ## Horde level 2: crate u8, available u8, taker_slot u8 (255 = nobody)
 const EV_BOSS_HP: int = 0x2F           ## Horde level 2: health of the boss of the last wave, pct u8 (0..100)
+## Pantanal hazards (docs/plano_pantanal.md section 3.1). R_PREDATOR rides inside the H_SNAPSHOT body;
+## the two EV_* are their own records. The host alone decides predators; zone hazards never go on the wire.
+const R_PREDATOR: int = 0x31           ## in H_SNAPSHOT: id u8, kind u8, x u16, z u16, yaw u8, state u8, target_slot u8
+const EV_PREDATOR_DEATH: int = 0x32    ## predator u8, kind u8, x u16, z u16
+const EV_HUNTER_HELD: int = 0x33       ## slot u8, kind u8, on u8
 # Client -> host
 const C_STATE: int = 0x40              # state lane
 const C_SHOT: int = 0x41
@@ -42,6 +47,7 @@ const C_BAIT: int = 0x43
 const C_DOG_CMD: int = 0x44
 const C_REVIVE: int = 0x45             ## Horde level 2: target_slot u8
 const C_AMMO_CRATE: int = 0x46         ## Horde level 2: crate u8
+const C_GRAB_ESCAPE: int = 0x47        ## Pantanal: the client freed itself from a predator — predator u8
 const KNIFE_WEAPON_INDEX: int = 254    ## C_SHOT weapon byte of a knife swing (data/weapons.json never reaches 254 entries)
 
 # Hunter state flags
@@ -62,6 +68,10 @@ const ZONES: Array[StringName] = [&"head", &"vital", &"body", &"rear", &"dog"]
 const MODES: Array[StringName] = [&"contract", &"horde"]              # mode u8 of L_LOBBY and L_START
 const HORDE_PHASES: Array[StringName] = [&"intermission", &"wave"]    # phase u8 of EV_HORDE_WAVE
 const MAX_BOARS_PER_HUNT: int = 255    # boar ids are u8 on the wire (1..255): total of a whole hunt
+# Pantanal hazards (docs/plano_pantanal.md). Wire index = position in the array, like BOAR_STATES.
+const PREDATOR_KINDS: Array[StringName] = [&"caiman", &"anaconda"]
+const PREDATOR_STATES: Array[StringName] = [&"submerged", &"basking", &"stalk", &"lunge", &"hold", &"retreat"]
+const MAX_PREDATORS_PER_HUNT: int = 4  # also the draw-call budget of section 13.1
 
 
 static func make_shot_id(slot: int, counter: int) -> int:

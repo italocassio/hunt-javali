@@ -55,6 +55,13 @@ signal horde_wave_progress(remaining: int, wave_total: int)                     
 ## section 4). Host and offline emit it at most at 4 Hz; the client gets it from EV_BOSS_HP. B HuntController -> A Hud
 signal horde_boss_health_changed(pct: float)
 
+# Hazards (docs/plano_pantanal.md section 3.1). Zone hazards are judged on the victim's own machine.
+signal hazard_warning(kind: StringName, position: Vector3)              ## B HazardManager -> A Hud: warn before it hurts
+signal hunter_status_changed(slot: int, status: StringName, on: bool)   ## Ids.S_*; local hunter, or any slot in co-op
+signal hunter_held(slot: int, kind: StringName)                         ## caught by a predator (caiman, anaconda)
+signal hunter_freed(slot: int, kind: StringName)
+signal predator_killed(kind: StringName, position: Vector3)
+
 # HUD
 signal hud_message_requested(text: String, duration_s: float)
 

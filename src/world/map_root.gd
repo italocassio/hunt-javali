@@ -42,6 +42,7 @@ const FALLBACK_PROP_COLORS: Dictionary = {
 }
 const FALLBACK_PROP_COLOR: Color = Color(0.6, 0.6, 0.6)
 const FENCE_IDS: Array[StringName] = [&"fence_segment", &"gate"]
+const WASP_NEST_PROP: StringName = &"wasp_nest"
 
 ## Map this scene is (pantanal 1.0). Only used to look for biome art: ScenePaths.water_material(map_id).
 ## Empty = the map uses the shared assets, which is what Mato Grosso does.
@@ -97,6 +98,27 @@ func get_water_bodies() -> Array[WaterBody]:
 		for c: Node in holder.get_children():
 			if c is WaterBody:
 				out.append(c as WaterBody)
+	return out
+
+
+## Mud areas under MudZones (pantanal 1.0). Empty on a map without them (Mato Grosso).
+func get_mud_zones() -> Array[HazardZone]:
+	var out: Array[HazardZone] = []
+	var holder: Node = get_node_or_null(^"MudZones")
+	if holder != null:
+		for c: Node in holder.get_children():
+			if c is HazardZone:
+				out.append(c as HazardZone)
+	return out
+
+
+## Fixed hazard spots of that kind under HazardSpots (Ids.H_ANACONDA, &"wasp_nest"), as XZ on the ground
+## (Y = the terrain there once the heightmap is built). Empty on a map without them.
+func get_hazard_spots(kind: StringName) -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	for spot: HazardSpot in _hazard_spot_nodes(kind):
+		var p: Vector3 = spot.global_position if spot.is_inside_tree() else spot.position
+		out.append(Vector3(p.x, heightmap.get_height(p.x, p.z) if heightmap != null else p.y, p.z))
 	return out
 
 
@@ -234,6 +256,7 @@ func build_props_and_water() -> void:
 	var holder: Node = get_node_or_null(^"PropSpawns")
 	if holder == null:
 		return
+	_add_wasp_nest_props(holder)
 	# Props that repeat share one MultiMeshInstance3D (one draw call) when their mesh is a single MeshInstance3D.
 	var counts: Dictionary = {}
 	for c: Node in holder.get_children():
@@ -295,6 +318,27 @@ func build_props_and_water() -> void:
 			_has_farm_rect = true
 	for key: String in groups.keys():
 		_build_prop_group(key, templates[key] as Dictionary, groups[key] as Array[Transform3D])
+
+
+## Pantanal 1.0: every HazardSpot of kind wasp_nest gets its prop, standing on the ground. The prop carries its own
+## dead snag and hangs the nest about 3 m up (0.9.13: the flora is scattered at random, so there is no tree to hang it
+## from; the height lives in the asset, like every other prop dimension). The nest is scenery of the biome and shows in
+## every contract (the contract only turns the swarm on or off); no collider and no steering obstacle. Goes through the
+## same PropSpawn path as any prop. Nothing happens on a map without spots.
+func _add_wasp_nest_props(holder: Node) -> void:
+	var spots: Array[HazardSpot] = _hazard_spot_nodes(WASP_NEST_PROP)
+	if spots.is_empty():
+		return
+	for spot: HazardSpot in spots:
+		var p: PropSpawn = PropSpawn.new()
+		p.name = "Nest_%s" % spot.name
+		p.prop_id = WASP_NEST_PROP
+		p.height_offset_m = 0.0
+		p.collision_size = Vector3.ZERO
+		p.footprint_radius_m = 0.0
+		holder.add_child(p)
+		var at: Vector3 = spot.global_position if spot.is_inside_tree() else spot.position
+		p.global_position = Vector3(at.x, 0.0, at.z)   # Y is set by the prop loop (ground + height_offset_m)
 
 
 ## Horde layout: one StaticBody3D "Body" (layer static) with one box shape per horde_collision_boxes entry, each
@@ -516,6 +560,17 @@ func build_minimap(cfg: Dictionary) -> void:
 
 
 # --- Internals -----------------------------------------------------------------------------------
+
+func _hazard_spot_nodes(kind: StringName) -> Array[HazardSpot]:
+	var out: Array[HazardSpot] = []
+	var holder: Node = get_node_or_null(^"HazardSpots")
+	if holder != null:
+		for c: Node in holder.get_children():
+			var spot: HazardSpot = c as HazardSpot
+			if spot != null and spot.kind == kind:
+				out.append(spot)
+	return out
+
 
 func _marker_xz(path: NodePath) -> PackedVector2Array:
 	var out: PackedVector2Array = PackedVector2Array()

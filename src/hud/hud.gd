@@ -15,6 +15,20 @@ const QUICKBAR_BOTTOM_PX: float = HEALTH_BOTTOM_PX + HealthStrip.HEIGHT_PX + BOT
 ## block TouchControls derives from the free width (cards 167 px wide, down to 130 px on a 1280 px screen).
 const TOUCH_HEALTH_BOTTOM_PX: float = 8.0
 const TOUCH_CARDS_GAP_PX: float = 6.0
+## Hazard status strip (docs/plano_pantanal.md section 7): left of the health strip on the desktop, with this gap; the
+## room it may fill is the screen from MARGIN_PX to that gap, after which the chips wrap to a row above.
+const STATUS_GAP_PX: float = 12.0
+const TOUCH_STATUS_GAP_PX: float = 6.0   # touch: the strip sits this far above the weapon cards, over their width
+const HAZARD_MSG_S: float = 2.0
+const HAZARD_TEXTS: Dictionary = {
+	Ids.H_MUD: "Atoleiro.",
+	Ids.H_STINGRAY: "Ferrão de arraia!",
+	Ids.H_WASPS: "Marimbondos!",
+	Ids.H_CAIMAN: "Jacaré na água!",
+	Ids.H_ANACONDA: "Sucuri!",
+}
+const HAZARD_SOUNDS: Dictionary = {Ids.H_STINGRAY: &"sting_hit", Ids.H_MUD: &"mud_step"}
+const HAZARD_DANGER: Array[StringName] = [Ids.H_STINGRAY, Ids.H_WASPS, Ids.H_CAIMAN, Ids.H_ANACONDA]
 const ALARM_REPEAT_S: float = 3.0
 const PROBE_INTERVAL_S: float = 0.1
 const PROBE_ROLES: Array[String] = ["offline", "host", "client"]   # Net.Role order
@@ -211,6 +225,8 @@ var _frame_fallback_style: StyleBox = null   # the "panel" override _panel() set
 var _weapon_nodes: Array[Weapon] = []        # the Weapon nodes of the player, slot order (cards show the pocket weapon too)
 var _touch_layout: bool = false              # the touch layout is applied (cards, wide health bar)
 var _health: HealthStrip = HealthStrip.new()
+var _status_strip: StatusStrip = StatusStrip.new()
+var _status_seen: Dictionary = {}             # status -> bool last read from the player (the strip is fed on change only)
 var _quickbar: Quickbar = Quickbar.new()
 var _hint_banner: HintBanner = HintBanner.new()
 var _director: HintDirector = HintDirector.new()
@@ -246,6 +262,7 @@ func _ready() -> void:
 	_build_top_right()
 	_build_weapon_panel()
 	_build_health()
+	_build_status_strip()
 	_build_messages()
 	_build_quickbar()
 	_root.add_child(_hint_banner)
@@ -288,6 +305,7 @@ func bind(player: PlayerBase, world: HuntWorld) -> void:
 		_weapon_nodes.append(_player.get_node_or_null("Weapon_%s" % weapon_id) as Weapon)
 	_health.set_vest(items != null and items.damage_reduction > 0.0)
 	_health.set_vest_reduction(items.damage_reduction if items != null else 0.0)
+	_poll_status()
 	_apply_touch_bottom()
 	_feed_card_ammo()
 	if _world != null:
@@ -496,6 +514,16 @@ func _build_health() -> void:
 	_root.add_child(_health)
 
 
+## Hazard status chips (docs/plano_pantanal.md section 7): a box of its own, placed by _place_status_strip.
+func _build_status_strip() -> void:
+	_status_strip.name = "StatusStrip"
+	_status_strip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_status_strip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_root.add_child(_status_strip)
+	_root.resized.connect(_place_status_strip)
+	_place_status_strip()
+
+
 ## Item bar of the desktop (docs §8.4): bottom centre, above the health strip. It grows from its centre.
 func _build_quickbar() -> void:
 	_quickbar.name = "Quickbar"
@@ -672,6 +700,7 @@ func _connect_events() -> void:
 	GameEvents.hunter_downed.connect(_on_hunter_downed)
 	GameEvents.hunter_revived.connect(_on_hunter_revived)
 	GameEvents.ammo_picked_up.connect(_on_ammo_picked_up)
+	GameEvents.hazard_warning.connect(_on_hazard_warning)
 
 
 func _apply_touch_layout(is_touch: bool) -> void:
@@ -700,6 +729,7 @@ func _apply_touch_bottom() -> void:
 		_health.set_touch_width(card_w * 2.0 + float(WeaponPanel.CARD_GAP_PX))
 	_place_health(touch_block, block)
 	_place_weapon_frame(touch_block, block)
+	_place_status_strip()
 	_sync_touch_cards()
 
 
@@ -724,6 +754,42 @@ func _place_health(touch: bool, block: Dictionary) -> void:
 		_health.offset_bottom = -HEALTH_BOTTOM_PX
 		_health.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_health.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+## Status strip anchors. Desktop: its right edge STATUS_GAP_PX left of the health strip, on the same baseline, rows
+## hugging that edge and wrapping upward before the left margin. Touch: left edge on the weapon cards, TOUCH_STATUS_GAP_PX
+## above them, as wide as the two of them (the joystick, the button block and the cards keep their places).
+func _place_status_strip() -> void:
+	if _status_strip == null or _root == null:
+		return
+	var block: Dictionary = _touch.get_bottom_block() if _touch != null else {}
+	_status_strip.anchor_top = 1.0
+	_status_strip.anchor_bottom = 1.0
+	if _touch_layout and not block.is_empty():
+		var width: float = float(block["card_w"]) * 2.0 + float(WeaponPanel.CARD_GAP_PX)
+		var left: float = float(block["center_x"]) - width * 0.5
+		var bottom: float = _touch_cards_frame_rect(block).position.y - TOUCH_STATUS_GAP_PX
+		_status_strip.anchor_left = 0.0
+		_status_strip.anchor_right = 0.0
+		_status_strip.offset_left = left
+		_status_strip.offset_right = left
+		_status_strip.offset_top = bottom
+		_status_strip.offset_bottom = bottom
+		_status_strip.grow_horizontal = Control.GROW_DIRECTION_END
+		_status_strip.set_align_end(false)
+		_status_strip.set_max_width(width)
+	else:
+		var edge: float = -(HealthStrip.WIDTH_PX * 0.5 + STATUS_GAP_PX)
+		_status_strip.anchor_left = 0.5
+		_status_strip.anchor_right = 0.5
+		_status_strip.offset_left = edge
+		_status_strip.offset_right = edge
+		_status_strip.offset_top = -HEALTH_BOTTOM_PX
+		_status_strip.offset_bottom = -HEALTH_BOTTOM_PX
+		_status_strip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_status_strip.set_align_end(true)
+		_status_strip.set_max_width(maxf(_root.size.x * 0.5 + edge - float(MARGIN_PX), 0.0))
+	_status_strip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 ## Weapon frame anchors (docs §8.4): bottom right with MARGIN_PX on the desktop (grows up and to the left); on touch,
@@ -843,6 +909,7 @@ func _process(delta: float) -> void:
 		_poll_t = POLL_INTERVAL_S
 		if _reveal_left > 0.0:
 			_reveal_left = maxf(_reveal_left - POLL_INTERVAL_S, 0.0)
+		_poll_status()
 		_poll_world()
 		_minimap.update_player(view_origin, view_yaw)
 
@@ -1050,6 +1117,18 @@ func _update_scope_and_crosshair() -> void:
 	if show_zoom:
 		var zoom_text: String = "%.1fx" % _player.get_zoom_value()
 		_zoom_label.text = ("Térmica · " + zoom_text) if _thermal else zoom_text
+
+
+## The hazard statuses of the local hunter, read through PlayerBase.get_status at the 10 Hz poll. The strip is told only
+## when a status changes.
+func _poll_status() -> void:
+	if _player == null:
+		return
+	for status: StringName in StatusStrip.ORDER:
+		var on: bool = _player.get_status(status)
+		if bool(_status_seen.get(status, false)) != on:
+			_status_seen[status] = on
+			_status_strip.set_status(status, on)
 
 
 func _poll_world() -> void:
@@ -1464,6 +1543,16 @@ func _on_dog_command(command: StringName) -> void:
 
 func _on_message(text: String, duration_s: float) -> void:
 	_show_ctx(text, duration_s)
+
+
+## A biome hazard is about to hurt (HazardManager): the short text on the context line and, when the sound exists, its cue.
+func _on_hazard_warning(kind: StringName, _position: Vector3) -> void:
+	if _ended or not HAZARD_TEXTS.has(kind):
+		return
+	_show_ctx(String(HAZARD_TEXTS[kind]), HAZARD_MSG_S, COLOR_DANGER if HAZARD_DANGER.has(kind) else COLOR_WARN)
+	var sound: StringName = HAZARD_SOUNDS.get(kind, &"")
+	if sound != &"" and Sfx.has_sound(sound):
+		Sfx.play(sound)
 
 
 func _on_item_used(item_id: StringName, _position: Vector3) -> void:

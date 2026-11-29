@@ -3,6 +3,38 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.13 — 29/11/2026
+
+**O Pantanal passou a morder.** A água, o chão e o ar do segundo mapa agora cobram pedágio — e cada perigo
+avisa antes de doer, tem rota alternativa e tem resposta sua. Nenhum deles mata você de vida cheia.
+- **Vau.** Atravessar o corixo a pé é rápido e caro: na água pela canela você perde um quarto da velocidade;
+  na água pela cintura perde mais da metade, **não consegue correr**, o fôlego some, a mira balança e o
+  barulho do chapinhar chama javali de longe. A pinguela continua sendo a rota seca e segura — e andar nela
+  não dá sensação de água.
+- **Atoleiro.** Faixas de lama na margem do corixo e na vazante: velocidade pela metade, sem corrida, fôlego
+  drenando e passo barulhento. Aparecem no minimapa, então dá para contornar.
+- **Ferrão de arraia.** Pisar na água rasa em movimento pode render um ferrão: dói na hora e **você sangra**
+  por 20 segundos, perdendo vida e velocidade. O kit de primeiros socorros estanca.
+- **Marimbondos.** Há ninhos pendurados nos tocos secos das cordilheiras. Chegar perto ou atirar perto solta
+  a nuvem: dói por 6 segundos e, pior, **tira a sua mira**. Só sai correndo — e correr faz barulho.
+- **Perneira de borracha na loja, R$ 1.200.** Passiva, ocupa um espaço da mochila e **corta pela metade** o
+  risco de ferrão. É a resposta comprável ao único perigo que não dá para ver chegando.
+- **Faixa de status nova no HUD**, embaixo: mostra em ícone quando você está no vau, no atoleiro, sangrando
+  ou cercado de marimbondo.
+- **Mato Grosso não mudou em nada.** O açude de lá continua sendo só água.
+
+## 0.9.12 — 29/11/2026
+
+**O Pantanal entrou como segundo mapa.** Um mapa novo de 256 metros, com cinco contratos próprios, que
+destrava depois de você **ganhar "O macho do milharal"**, o terceiro contrato do Mato Grosso.
+- **O corixo corta o mapa** de ponta a ponta, com dez metros de largura, e **uma das roças fica do outro
+  lado dele**. Defender aquela roça exige atravessar: pela pinguela, devagar e exposto, ou direto pela água.
+- Duas baías, carandás, moitas de piri na margem, retiro com casa e curral, e a luz úmida de fim de tarde do
+  Pantanal.
+- **Cinco contratos**, de 7 a 19 javalis, pagando bem mais que os do Mato Grosso: de R$ 5.500 no primeiro a
+  perto de R$ 29.000 no último, "O dono do corixo".
+- Os javalis **não nadam**: eles ficam fuçando na margem rasa, o que obriga você a molhar o pé para acertá-los.
+
 ## 0.9.11 — 28/11/2026
 
 **A horda Nível 2 tem chefão.** O Nível 2 passou de 8 para **10 ondas**, e na última entra o **Cachaço rei**: um

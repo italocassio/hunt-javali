@@ -33,6 +33,7 @@ const DEFAULT_CANOPY: Dictionary = {
 }
 const ROTATED_PROP_SIN: float = 0.7
 const CROP_ROW_FIRST_OFFSET_PX: int = 1
+const MUD_BLEND: float = 0.8   # share of the "wet" colour over the ground under a mud zone (the rest keeps the relief)
 
 
 ## Pixel of a world point. Column 0 = west (rect.position.x), row 0 = north (rect.position.y); outside is clamped.
@@ -55,6 +56,7 @@ static func bake(map: MapRoot, cfg: Dictionary) -> Image:
 		img.resize(image_px, image_px, Image.INTERPOLATE_BILINEAR)
 	var map_rect: Rect2 = map.get_map_rect()
 	var m_per_px: float = map_rect.size.x / float(image_px)
+	_draw_mud(img, map, map_rect, image_px, m_per_px, colors)
 	_draw_water(img, map, map_rect, image_px, m_per_px, colors)
 	_draw_crops(img, map, map_rect, image_px, m_per_px, cfg, colors)
 	_draw_props(img, map, map_rect, image_px, m_per_px, colors, prop_colors)
@@ -138,6 +140,45 @@ static func _bake_base(map: MapRoot, cfg: Dictionary, colors: Dictionary) -> Ima
 
 
 # --- Step 3: sharp layers ------------------------------------------------------------------------
+
+## Mud zones of the Pantanal (docs/plano_pantanal.md 4.2) over the ground, under the water: the same capsule distance
+## as the water body and the HazardManager, in the "wet" colour. A map without MudZones draws nothing.
+static func _draw_mud(img: Image, map: MapRoot, map_rect: Rect2, image_px: int, m_per_px: float, colors: Dictionary) -> void:
+	var zones: Array[HazardZone] = map.get_mud_zones()
+	if zones.is_empty():
+		return
+	var wet: Color = _color(colors["wet"])
+	for z: HazardZone in zones:
+		var center3: Vector3 = z.global_position if z.is_inside_tree() else z.position
+		var center: Vector2 = Vector2(center3.x, center3.z)
+		var r: float = z.radius_m
+		var axis: PackedVector2Array = PackedVector2Array()
+		for p: Vector2 in z.points:
+			axis.append(center + p)
+		var bounds: Rect2 = Rect2(center - Vector2(r, r), Vector2(r, r) * 2.0)
+		if axis.size() >= 2:
+			bounds = Rect2(axis[0], Vector2.ZERO)
+			for p: Vector2 in axis:
+				bounds = bounds.expand(p)
+			bounds = bounds.grow(r)
+		var lo: Vector2i = world_to_pixel(map_rect, image_px, bounds.position.x, bounds.position.y)
+		var hi: Vector2i = world_to_pixel(map_rect, image_px, bounds.end.x, bounds.end.y)
+		for py: int in range(lo.y, hi.y + 1):
+			var wz: float = map_rect.position.y + (float(py) + 0.5) * m_per_px
+			var x0: int = lo.x
+			var x1: int = hi.x
+			if axis.size() >= 2:
+				var span: Vector2 = _row_span(axis, wz, r)
+				if not span.x <= span.y:
+					continue
+				x0 = maxi(world_to_pixel(map_rect, image_px, span.x, wz).x, lo.x)
+				x1 = mini(world_to_pixel(map_rect, image_px, span.y, wz).x, hi.x)
+			for px: int in range(x0, x1 + 1):
+				var wx: float = map_rect.position.x + (float(px) + 0.5) * m_per_px
+				var d: float = WaterBody.project_path(axis, Vector2(wx, wz)).x if axis.size() >= 2 					else Vector2(wx - center.x, wz - center.y).length()
+				if d <= r:
+					img.set_pixel(px, py, img.get_pixel(px, py).lerp(wet, MUD_BLEND))
+
 
 static func _draw_water(img: Image, map: MapRoot, map_rect: Rect2, image_px: int, m_per_px: float, colors: Dictionary) -> void:
 	var water: Color = _color(colors["water"])

@@ -1,7 +1,9 @@
 {
   "version": 1,
+  "aim_sway_deg": 0.5,
   "wading": {"shallow_depth_m": 0.4, "deep_depth_m": 0.9, "shallow_speed_mult": 0.75, "deep_speed_mult": 0.45,
-             "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0},
+             "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0,
+             "deep_sway_mult": 1.5},
   "mud": {"speed_mult": 0.45, "blocks_sprint": true, "stamina_drain_per_s": 8.0, "noise_radius_m": 14.0},
   "stingray": {"max_depth_m": 0.6, "grace_s": 3.0, "chance_per_s": 0.06, "cooldown_s": 20.0,
                "damage": 12.0, "bleed_per_s": 1.5, "bleed_s": 20.0, "bleed_speed_mult": 0.8,

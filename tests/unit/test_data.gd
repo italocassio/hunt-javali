@@ -640,3 +640,37 @@ func test_energy_drink_validation_rejects_a_fraction_outside_0_to_1() -> void:
 		eq(_energy_errors_after(_frac_set(good)).size(), 0, "stamina_restore_frac = %s e valido" % str(good))
 	eq(Data.get_load_errors().size(), 0, "registro restaurado sem erros")
 	near(float(Data.get_equipment(Ids.I_ENERGY_DRINK)["effect"]["stamina_restore_frac"]), 1.0, 0.0001, "dados restaurados")
+
+
+# --- Pantanal hazards (docs/plano_pantanal.md 5.1, 5.4; F2) ---
+
+func test_hazards_data_loads_and_has_all_blocks() -> void:
+	eq(Data.get_load_errors().size(), 0, "sem erros de carga: %s" % str(Data.get_load_errors()))
+	var hz: Dictionary = Data.get_hazards()
+	for block: String in ["wading", "mud", "stingray", "wasps", "grab"]:
+		ok(hz.get(block) is Dictionary, "hazards.json tem o bloco '%s'" % block)
+	near(float(hz["wading"]["deep_sway_mult"]), 1.5, 0.0001, "wading.deep_sway_mult 1,5")
+	for pid: StringName in [&"caiman", &"anaconda"]:
+		ok(float(Data.get_predator_def(pid).get("health", 0.0)) > 0.0, "predador %s tem vida > 0" % pid)
+	ok(Data.get_predator_def(&"nao_existe").is_empty(), "predador desconhecido devolve {}")
+	ok(Data.get_equipment_ids().has(StringName(str(hz["stingray"]["boots_item_id"]))), "boots_item_id existe no catalogo")
+
+
+func test_rubber_boots_entry() -> void:
+	var def: Dictionary = Data.get_equipment(Ids.I_RUBBER_BOOTS)
+	ok(not def.is_empty(), "rubber_boots existe em equipment.json")
+	eq(str(def.get("kind", "")), "passive", "kind passive")
+	eq(int(def.get("price", -1)), 1200, "preco R$ 1200")
+	eq(str(def.get("currency", "")), "money", "moeda money")
+	near(float((def.get("effect", {}) as Dictionary).get("sting_chance_mult", 0.0)), 0.5, 0.0001, "sting_chance_mult 0,5")
+	var ids: Array[StringName] = Data.get_equipment_ids()
+	eq(ids.back(), Ids.I_RUBBER_BOOTS, "fica no fim do catalogo")
+
+
+func test_pantanal_predators_respect_the_hunt_cap() -> void:
+	var n: int = Data.get_contract_count(&"pantanal")
+	ok(n > 0, "pantanal tem contratos")
+	for i: int in n:
+		var hz: Dictionary = Data.get_contract(&"pantanal", i).get("hazards", {})
+		var total: int = int(hz.get("caiman", 0)) + int(hz.get("anaconda", 0))
+		ok(total <= NetCodec.MAX_PREDATORS_PER_HUNT, "pantanal contrato %d: %d predadores" % [i, total])

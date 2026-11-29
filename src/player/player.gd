@@ -45,6 +45,11 @@ const BOT_AIM_TIME_FALLBACK_S: float = 0.2
 const SPEED_QUANT_MPS: float = 0.05           # wire: speed u8 in steps of 0.05 m/s (docs/multiplayer.md 4.5)
 const NO_WEAPON_INDEX: int = 255
 const DEFAULT_MAP_RECT: Rect2 = Rect2(-128.0, -128.0, 256.0, 256.0)   # only if no world was given
+const STEP_FX_MAX_ACTIVE: int = 2             # pantanal 1.0: splash / mud puffs alive at once (13.1: at most 6 particle systems)
+const STEP_FX_FREE_MULT: float = 1.5          # an effect is freed this many lifetimes after it starts
+const SWAY_RATE_X_RAD_S: float = 1.7          # hazard aim sway: two incommensurate sines, so it never repeats visibly
+const SWAY_RATE_Y_RAD_S: float = 2.3
+const SWAY_FALLBACK_DEG: float = 0.5          # hazards.json "aim_sway_deg" (degrees of wobble per 1.0 of extra sway_mult)
 
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera3D
@@ -133,6 +138,14 @@ var _revive_retry: Dictionary = {}            # slot -> seconds during which tha
 var _interact_was_held: bool = false          # interact last frame: a press (edge) takes an ammo crate
 var _crate_target: int = -1                   # ammo crate a press of interact takes now; -1 = none
 var _confine_hint_wait: float = 0.0
+# Pantanal hazards (docs/plano_pantanal.md 3, 4.2): the HazardManager pushes the state at 10 Hz, the Player applies it.
+var _hz_speed_mult: float = 1.0
+var _hz_blocks_sprint: bool = false
+var _hz_drain_per_s: float = 0.0
+var _hz_noise_m: float = 0.0
+var _hz_sway_mult: float = 1.0
+var _statuses: Dictionary = {}                # Ids.S_* -> bool; the only source of get_status
+var _step_fx_active: int = 0
 
 
 func _ready() -> void:
@@ -328,6 +341,7 @@ func apply_damage(amount: float, source_position: Vector3, knockback_mps: float 
 func heal(amount: float) -> void:
 	if not _alive or amount <= 0.0:
 		return
+	set_status(Ids.S_BLEEDING, false)   # the medkit is the answer to the stingray's bleeding (docs/plano_pantanal.md 4.3)
 	var before: float = _health
 	_health = minf(_health + amount, _max_health)
 	var healed: float = _health - before
@@ -368,11 +382,36 @@ func is_crouching() -> bool:
 func get_noise_radius() -> float:
 	if _speed_h < MOVING_SPEED_MIN:
 		return 0.0
+	var base: float = float(_cfg.get("noise_radius_walk_m", 0.0))
 	if _crouching:
-		return float(_cfg.get("noise_radius_crouch_m", 0.0))
-	if _sprinting:
-		return float(_cfg.get("noise_radius_sprint_m", 0.0))
-	return float(_cfg.get("noise_radius_walk_m", 0.0))
+		base = float(_cfg.get("noise_radius_crouch_m", 0.0))
+	elif _sprinting:
+		base = float(_cfg.get("noise_radius_sprint_m", 0.0))
+	return maxf(base, _hz_noise_m)   # water and mud are louder than the step, never quieter
+
+
+## Pantanal hazards (docs/plano_pantanal.md 3, 4.2). The HazardManager (a package B node) pushes this at 10 Hz; the
+## Player applies it in movement (speed, sprint, stamina drain), in the noise it makes and in the aim wobble.
+## speed_mult 1 / sway_mult 1 / the rest 0 or false = nothing is acting on the hunter.
+func set_hazard_state(speed_mult: float, blocks_sprint: bool, stamina_drain_per_s: float, noise_radius_m: float,
+		sway_mult: float) -> void:
+	_hz_speed_mult = maxf(speed_mult, 0.0)
+	_hz_blocks_sprint = blocks_sprint
+	_hz_drain_per_s = maxf(stamina_drain_per_s, 0.0)
+	_hz_noise_m = maxf(noise_radius_m, 0.0)
+	_hz_sway_mult = maxf(sway_mult, 1.0)
+
+
+## Turns a status (Ids.S_*) on or off; emits GameEvents.hunter_status_changed only when it changes.
+func set_status(status: StringName, on: bool) -> void:
+	if bool(_statuses.get(status, false)) == on:
+		return
+	_statuses[status] = on
+	GameEvents.hunter_status_changed.emit(slot, status, on)
+
+
+func get_status(status: StringName) -> bool:
+	return bool(_statuses.get(status, false))
 
 
 ## Stamina 0..1 (F2).
@@ -433,8 +472,9 @@ func _update_stamina(delta: float) -> void:
 	if not _alive:
 		return
 	_exhausted_msg_wait = maxf(_exhausted_msg_wait - delta, 0.0)
-	if _sprinting:
-		_stamina = maxf(_stamina - _stamina_value("sprint_drain_per_s") * delta, 0.0)
+	var drain: float = _hz_drain_per_s + (_stamina_value("sprint_drain_per_s") if _sprinting else 0.0)
+	if drain > 0.0:   # sprinting, and/or deep water or mud (HazardManager)
+		_stamina = maxf(_stamina - drain * delta, 0.0)
 		_regen_wait = _stamina_value("regen_delay_s")
 		if _stamina <= 0.0:
 			_exhausted = true
@@ -794,7 +834,14 @@ func get_spread_deg() -> float:
 	var w: Weapon = _weapon()
 	if w == null:
 		return 0.0
-	return w.get_spread_deg(_ads_t, _move_frac())
+	return w.get_spread_deg(_ads_t, _move_frac()) + _sway_deg()
+
+
+## Half-angle of the aim wobble in degrees (0 = steady). It also widens the dynamic crosshair.
+func _sway_deg() -> float:
+	if _hz_sway_mult <= 1.0:
+		return 0.0
+	return (_hz_sway_mult - 1.0) * float(Data.get_hazards().get("aim_sway_deg", SWAY_FALLBACK_DEG))
 
 
 func has_thermal() -> bool:
@@ -1050,6 +1097,11 @@ func _update_camera(delta: float) -> void:
 	_shake = lerpf(_shake, 0.0, 1.0 - exp(-CAMERA_SHAKE_RATE * delta))
 	_head.rotation.x = _pitch + _recoil_pitch
 	_head.rotation.y = _recoil_yaw
+	if _hz_sway_mult > 1.0 and _alive:   # swarmed or in deep water: the aim wobbles (the shot follows the camera)
+		var wobble: float = deg_to_rad(_sway_deg())
+		var sway_t: float = float(Time.get_ticks_msec()) * 0.001
+		_head.rotation.x += wobble * sin(sway_t * SWAY_RATE_X_RAD_S)
+		_head.rotation.y += wobble * sin(sway_t * SWAY_RATE_Y_RAD_S + 1.3)
 	_roll_extra = move_toward(_roll_extra, 0.0, deg_to_rad(DOWNED_ROLL_DEG) / REVIVE_ROLL_RECOVER_S * delta)
 	_camera.rotation.z = deg_to_rad(_shake * CAMERA_ROLL_PER_DEG) * sin(Time.get_ticks_msec() * 0.05) + _roll_extra
 	_camera.position.z = _shake * CAMERA_PUNCH_PER_DEG
@@ -1105,7 +1157,7 @@ func _physics_process(delta: float) -> void:
 	var want_aim: bool = _want_aim() or is_binocular_view()
 	var want_sprint: bool = _bot_sprint if _bot else (_input_open() and Input.is_action_pressed(&"sprint"))
 	_sprinting = want_sprint and move_in.y > SPRINT_FORWARD_MIN and not _crouching and not want_aim \
-		and _alive and not _items_busy() and not _exhausted
+		and _alive and not _items_busy() and not _exhausted and not _hz_blocks_sprint
 	_update_stamina(delta)
 	var speed: float = float(_cfg.get("walk_speed_mps", 4.0))
 	if _crouching:
@@ -1114,6 +1166,7 @@ func _physics_process(delta: float) -> void:
 		speed = float(_cfg.get("sprint_speed_mps", 6.5))
 	if want_aim:
 		speed *= float(_cfg.get("aim_speed_mult", 0.6))
+	speed *= _hz_speed_mult
 	var basis_yaw: Basis = global_transform.basis
 	var wish: Vector3 = (basis_yaw.x * move_in.x + (-basis_yaw.z) * move_in.y) * speed
 	var h: Vector3 = Vector3(velocity.x - _knock.x, 0.0, velocity.z - _knock.z)
@@ -1173,7 +1226,43 @@ func _update_footsteps(delta: float) -> void:
 	_stride += _speed_h * delta
 	if _stride >= STRIDE_M:
 		_stride = 0.0
-		Sfx.play(&"step_grass", STEP_CROUCH_DB if _crouching else 0.0)
+		var sound: StringName = &"step_grass"
+		var fx_id: StringName = &""
+		if get_status(Ids.S_MUD):
+			sound = &"mud_step"
+			fx_id = &"mud_puff"
+		elif get_status(Ids.S_WADING):
+			sound = &"water_splash"
+			fx_id = &"splash_water"
+		if not Sfx.has_sound(sound):
+			sound = &"step_grass"
+		Sfx.play(sound, STEP_CROUCH_DB if _crouching else 0.0)
+		if fx_id != &"":
+			_spawn_step_fx(fx_id)
+
+
+## Splash or mud puff at the feet. The art is optional (no file, no effect) and at most STEP_FX_MAX_ACTIVE live at once.
+func _spawn_step_fx(fx_id: StringName) -> void:
+	if _step_fx_active >= STEP_FX_MAX_ACTIVE or not is_inside_tree() or get_parent() == null:
+		return
+	var path: String = ScenePaths.vfx(fx_id)
+	if not ResourceLoader.exists(path):
+		return
+	var fx: CPUParticles3D = AssetLoader.instantiate(path) as CPUParticles3D
+	if fx == null:
+		return
+	get_parent().add_child(fx)
+	fx.global_position = global_position
+	fx.emitting = true
+	_step_fx_active += 1
+	get_tree().create_timer(fx.lifetime * STEP_FX_FREE_MULT).timeout.connect(_free_step_fx.bind(fx))
+
+
+## Untyped on purpose: the effect may already be freed (scene change) when the timer fires.
+func _free_step_fx(fx: Variant) -> void:
+	_step_fx_active = maxi(_step_fx_active - 1, 0)
+	if is_instance_valid(fx):
+		(fx as Node).queue_free()
 
 
 # ---------------------------------------------------------------------------

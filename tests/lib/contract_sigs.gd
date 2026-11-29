@@ -754,6 +754,8 @@ const CORE_CLASSES: Array[Dictionary] = [
 		"consts": {"MODE_CONTRACT": &"contract", "MODE_HORDE": &"horde", "HP_INTERMISSION": &"intermission", "HP_WAVE": &"wave",
 				# docs/plano_faca_mochila_folego.md section 2.1 (F3)
 				"I_ENERGY_DRINK": &"energy_drink",
+				# docs/plano_pantanal.md section 5.4 (F2): the rubber boots of the shop
+				"I_RUBBER_BOOTS": &"rubber_boots",
 				# section 2.1 (F1): upgrades bought with money (KNIFE is also the HitInfo.weapon_id of a knife hit)
 				"BACKPACK": &"backpack", "KNIFE": &"knife",
 				# docs/plano_pantanal.md section 3.1: hazard kinds, predator states, hunter statuses

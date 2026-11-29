@@ -8,6 +8,7 @@ const ARG_FALLBACK_PLAYER: String = "--fallback-player"
 const ARG_TIMING: String = "--hunt-timing"
 const ARG_NO_WARMUP: String = "--no-warmup"   # A/B measurements: skips the shader warm-up (world appears at once)
 const DOG_SIDE_OFFSET_M: float = 1.5
+const HAZARD_SEED_SALT: int = 0x5EED         # hazard roll seed = the hunt's seed xor this (the hunt stream is not consumed)
 const DEFAULT_END_DELAY_S: float = 2.5
 const AMBIENCE_LOOPS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop"]
 const AMBIENCE_DB: float = -6.0
@@ -83,6 +84,7 @@ var _player_died: bool = false
 var _abandon: bool = false
 var _map_rect: Rect2 = Rect2(-128.0, -128.0, 256.0, 256.0)
 var _water: Array[WaterBody] = []      # cached after the props step: get_water_depth_at runs every frame
+var _hazards: HazardManager = null     # pantanal 1.0: zone hazards of the local hunter (null = none declared)
 var _baits: Array[Bait] = []
 var _marks: Dictionary = {}            # boar_id -> world time when the mark expires
 var _marked_out: PackedVector3Array = PackedVector3Array()
@@ -395,6 +397,12 @@ func _assemble() -> void:
 	if not await _next_frame():
 		return
 
+	# 4b. Hazards: the zone hazards of the contract (wading, mud, stingray, wasps) act on the local hunter on every
+	# role, with no network traffic (docs/plano_pantanal.md R1). No hazards declared = nothing is built.
+	t = Time.get_ticks_msec()
+	_create_hazards(contract)
+	t = _lap("hazards", t)
+
 	# 5. Dogs: offline the local hunter's; host one per hunter that brought one; client: puppets (replica)
 	if _net_role != Net.Role.CLIENT and not _dog_breeds().is_empty():
 		t = Time.get_ticks_msec()
@@ -680,6 +688,17 @@ func _resolve_quality() -> StringName:
 	if q == String(Ids.Q_LOW) or q == String(Ids.Q_MEDIUM) or q == String(Ids.Q_HIGH):
 		return StringName(q)
 	return Ids.Q_LOW if InputSetup.is_touch_mode() else Ids.Q_MEDIUM
+
+
+func _create_hazards(contract: Dictionary) -> void:
+	var declared: Variant = contract.get("hazards")
+	if not (declared is Dictionary) or (declared as Dictionary).is_empty() or _map == null or _player == null:
+		return
+	_hazards = HazardManager.new()
+	_hazards.name = "Hazards"
+	add_child(_hazards)
+	# The seed comes from the hunt's seed without consuming the stream: the boars of a hunt keep their sequence.
+	_hazards.setup(self, _map, _player, contract, int(rng.seed) ^ HAZARD_SEED_SALT)
 
 
 func _create_player() -> PlayerBase:
@@ -1590,6 +1609,14 @@ func get_water_depth_at(x: float, z: float) -> float:
 		if s.x <= w.radius_m:
 			deepest = maxf(deepest, s.y - MapRoot.WATER_SURFACE_BELOW_RIM_M - ground)
 	return maxf(deepest, 0.0)
+
+
+func is_in_mud(x: float, z: float) -> bool:
+	return _hazards != null and _hazards.is_in_mud(x, z)
+
+
+func get_hazard_spots(kind: StringName) -> PackedVector3Array:
+	return _map.get_hazard_spots(kind) if _map != null else PackedVector3Array()
 
 
 func get_crop_rects() -> Array[Rect2]:

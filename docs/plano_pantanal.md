@@ -27,7 +27,7 @@ dela, e esta seção é a única memória entre sessões.
 |---|---|---|
 | F0 — contrato | — | **feita** (2026-11-28; `check_scripts` 19/19 e `unit_tests` 589/589) |
 | F1 — mapa jogável, sem perigos | 0.9.12 | **publicada** (2026-11-29) |
-| F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | a fazer |
+| F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | **publicada** (2026-11-29) |
 | F3 — jacaré | 0.9.14 | a fazer |
 | F4 — sucuri | 0.9.15 | a fazer |
 | F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
@@ -73,6 +73,46 @@ constantes de rede, `FAUNA_DIR` + `predator_visual`, `predator_visual_base.gd` n
 - `tests/shots/map_shot.tscn` é novo: renderiza o mundo montado de verdade de qualquer mapa, em janela. Foi
   ele que pegou o bioma lavado — **a F2 e a F3 devem olhar o mapa com ele antes de publicar**, porque
   headless não desenha e nenhuma suíte reprova feiura.
+
+**F2 (publicada em 0.9.13, 2026-11-29).** Vau, atoleiro, ferrão de arraia, marimbondos, `HazardManager`,
+perneira de borracha na loja, faixa de status do HUD e lama no minimapa. Suítes: `check_scripts` 19/19,
+`unit_tests` 637/637, `flow_test` 24/24, `playthrough` 22/22, `minimap_selftest` 8/8, `net_unit` 18/18.
+Mato Grosso intacto (nenhum contrato dele declara `hazards`, então o gerente nem é montado lá).
+Decisões de integração desta fase, que valem como contrato daqui para a frente:
+- **O perigo só existe onde o contrato o declara.** `HazardManager` só é montado quando o contrato tem o
+  bloco `hazards` não vazio. É isso que mantém o açude de Mato Grosso inerte, sem vau.
+- **Vau mede contra o Y dos pés**, nunca por `get_water_depth_at` (a armadilha da §4.2). Há teste com as
+  coordenadas reais da pinguela: 0 m de vau sobre o deck enquanto a consulta de terreno dá mais de 1 m.
+- **Combinação de efeitos:** velocidade = **menor** multiplicador de zona (nunca o produto) × o do
+  sangramento; dreno e balanço de mira = o **maior** aplicável; dreno, ruído e sorteio da arraia só com o
+  caçador em movimento.
+- **Entre raso e fundo** (0,4 a 0,9 m) a velocidade interpola linearmente; corrida, dreno e mira só mudam a
+  partir do fundo. `S_WADING` liga com qualquer profundidade acima de 0.
+- **Dano por pulso de 1 s** (sangramento e nuvem), não a 10 Hz: o total fecha igual e o HUD não pisca.
+- **O ninho de marimbondo rearma** só depois de o caçador passar de `escape_distance_m`; sem isso, parado no
+  raio, a nuvem reabriria para sempre e o R8 cairia.
+- **O ninho ganhou toco próprio** (`wasp_nest.tscn`, 252 tris, origem no chão): a F1 o fez para pendurar em
+  árvore, mas a flora é sorteada e no mapa ele aparecia **boiando no céu** (visto com `map_shot`). A altura
+  saiu do dado e foi para o asset, onde moram as dimensões de prop; `PropSpawn.height_offset_m` agora é 0.
+- **Dados novos:** `wading.deep_sway_mult` 1,5 e `aim_sway_deg` 0,5 na raiz de `hazards.json`.
+- **Sons dos perigos são `LAZY_IDS`** do `SynthWorld` (nada sintetizado no `_ready`, §7.8 preservada).
+
+Resíduos:
+- **Ninguém mediu na Web de novo.** `load_ab.py --throttle=4` não rodou nesta fase; a etapa de carga
+  `hazards` custa 0 ms no desktop, mas é suposição para o celular.
+- A etapa `hazards` **não está em `loading.step_weights`** (`data/game.json`): a barra de carga a ignora.
+  Como ela custa 0 ms, não dá para ver — mas o certo é declará-la.
+- **O minimapa pinta a lama pelo mapa, sem olhar o contrato.** Numa horda sobre o Pantanal (contrato sem
+  `hazards`) a lama apareceria no minimapa sem fazer efeito.
+- **Som e partícula nunca foram ouvidos nem vistos em movimento.** Os assets existem e o código os protege
+  com `has_sound`/`ResourceLoader.exists`, mas o respingo, o barro e a nuvem só foram conferidos como cena,
+  não em jogo.
+- **As pontas da pinguela ainda podem dar lama:** a `MudZone` de raio 9 cobre os barrancos das duas margens.
+  Com os pés mais de 0,3 m acima do terreno o atoleiro não liga (é o que salva o deck), mas o primeiro e o
+  último passo da ponte, no barranco, contam como atoleiro.
+- **A sucuri e o jacaré continuam só como marcação**: os `HazardSpot` de `anaconda` e os `PredatorSpawns` do
+  mapa estão lá, sem leitor, esperando a F3 e a F4.
+- `PROTOCOL_VERSION` continua **1** (a F2 não tocou na rede, como manda o R1).
 
 ---
 
@@ -282,7 +322,8 @@ atirar**. Precedente pronto: o estado "no solo" da horda nível 2 já tem entrad
 {
   "version": 1,
   "wading": {"shallow_depth_m": 0.4, "deep_depth_m": 0.9, "shallow_speed_mult": 0.75, "deep_speed_mult": 0.45,
-             "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0},
+             "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0,
+             "deep_sway_mult": 1.5},
   "mud": {"speed_mult": 0.45, "blocks_sprint": true, "stamina_drain_per_s": 8.0, "noise_radius_m": 14.0},
   "stingray": {"max_depth_m": 0.6, "grace_s": 3.0, "chance_per_s": 0.06, "cooldown_s": 20.0,
                "damage": 12.0, "bleed_per_s": 1.5, "bleed_s": 20.0, "bleed_speed_mult": 0.8,
@@ -303,6 +344,13 @@ atirar**. Precedente pronto: o estado "no solo" da horda nível 2 já tem entrad
   ]
 }
 ```
+**Dois campos acrescentados na F2** (nenhum número pode ficar no código, §9.12): `wading.deep_sway_mult`
+1,5 é a mira instável que a §4.2 promete na água funda, e `aim_sway_deg` 0,5 na raiz é quantos graus de
+balanço vale cada 1,0 de `sway_mult` acima de 1. Nenhum valor antigo mudou. A altura do ninho de marimbondo
+**não** virou dado: o prop passou a trazer o próprio toco seco e a hospedar o ninho a 3 m por construção
+(a flora é sorteada, então não há árvore garantida no ponto do `HazardSpot`), e dimensão de prop mora no
+asset, como as demais.
+
 **Por que estes números** (R8, teto de 65 de dano por encontro):
 - Jacaré: investida 15 + presa 8/s. Quem só se debate leva 6 s → 48. Total 63 < 100. De vida cheia **sempre
   sobra**; ferido, a faca é obrigatória. Com faca nível 1 (30 de dano) são 2 golpes ≈ 1,2 s → ~25 no total.

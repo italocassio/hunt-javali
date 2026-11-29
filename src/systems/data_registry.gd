@@ -13,6 +13,7 @@ const FILES: Dictionary = {
 	"net": "res://data/net.json",
 	"horde": "res://data/horde.json",
 	"upgrades": "res://data/upgrades.json",
+	"hazards": "res://data/hazards.json",
 }
 # file key -> list key inside the file
 const LISTS: Dictionary = {
@@ -96,6 +97,19 @@ func get_net() -> Dictionary:
 ## data/horde.json as loaded ({} if missing; the cause is then in get_load_errors()).
 func get_horde() -> Dictionary:
 	return _raw.get("horde", {})
+
+
+## data/hazards.json as loaded ({} if missing; the cause is then in get_load_errors()). Not an id catalog.
+func get_hazards() -> Dictionary:
+	return _raw.get("hazards", {})
+
+
+## Entry of hazards.json "predators" with this id ({} if there is none; no push_error).
+func get_predator_def(id: StringName) -> Dictionary:
+	for entry: Variant in _raw.get("hazards", {}).get("predators", []):
+		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == String(id):
+			return entry
+	return {}
 
 
 func get_horde_level_count() -> int:
@@ -377,6 +391,44 @@ func _validate_contract_hazards(h: Variant, label: String) -> void:
 			_errors.append("Data: %s hazards.%s must be true or false" % [label, key])
 	if predators > NetCodec.MAX_PREDATORS_PER_HUNT:
 		_errors.append("Data: %s has %d predators, above %d" % [label, predators, NetCodec.MAX_PREDATORS_PER_HUNT])
+
+
+# data/hazards.json (docs/plano_pantanal.md 5.1). Skipped when the file could not be read (error already recorded).
+func _validate_hazards() -> void:
+	var hz: Dictionary = _raw.get("hazards", {})
+	if hz.is_empty():
+		return
+	var blocks: Dictionary = {
+		"wading": ["shallow_depth_m", "deep_depth_m", "shallow_speed_mult", "deep_speed_mult", "deep_blocks_sprint",
+			"deep_stamina_drain_per_s", "noise_radius_m", "deep_sway_mult"],
+		"mud": ["speed_mult", "blocks_sprint", "stamina_drain_per_s", "noise_radius_m"],
+		"stingray": ["max_depth_m", "grace_s", "chance_per_s", "cooldown_s", "damage", "bleed_per_s", "bleed_s",
+			"bleed_speed_mult", "boots_chance_mult", "boots_item_id"],
+		"wasps": ["trigger_radius_m", "shot_radius_m", "damage_per_s", "duration_s", "escape_distance_m", "sway_mult"],
+		"grab": ["look_half_angle_deg", "knife_escape_damage", "struggle_s"],
+	}
+	for block: String in blocks:
+		var b: Variant = hz.get(block)
+		if not (b is Dictionary):
+			_errors.append("Data: hazards.json lacks block '%s'" % block)
+			continue
+		_require_fields(b, blocks[block], "hazards." + block)
+	var boots: Variant = (hz.get("stingray", {}) as Dictionary).get("boots_item_id") if hz.get("stingray") is Dictionary else null
+	if boots != null and not _index.get("equipment", {}).has(str(boots)):
+		_errors.append("Data: hazards.stingray.boots_item_id '%s' is not in equipment.json" % boots)
+	var preds: Variant = hz.get("predators")
+	if not (preds is Array):
+		_errors.append("Data: hazards.json lacks 'predators'")
+		return
+	var seen: Dictionary = {}
+	for p: Variant in preds:
+		if not (p is Dictionary) or str((p as Dictionary).get("id", "")) == "":
+			_errors.append("Data: hazards.predators has an entry without id")
+			continue
+		var pid: String = str(p["id"])
+		if seen.has(pid):
+			_errors.append("Data: duplicate predator id '%s'" % pid)
+		seen[pid] = true
 
 
 # Map "requires" (docs/plano_pantanal.md 5.3): {"map": id, "contract_index": n}.

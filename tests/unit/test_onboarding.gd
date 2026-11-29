@@ -63,7 +63,7 @@ func test_data_loads_clean_with_onboarding_and_short_names() -> void:
 			if v is int or v is float:
 				ok(float(v) > 0.0, "onboarding.%s > 0" % f)
 	var ids: Array[StringName] = Data.get_equipment_ids()
-	eq(ids.size(), 8, "8 itens de equipamento (o energetico da F3 e o oitavo)")
+	eq(ids.size(), 9, "9 itens de equipamento (a perneira do Pantanal e o nono)")
 	ok(ids.has(&"energy_drink"), "energy_drink esta nos equipamentos")
 	for id: StringName in ids:
 		var short_name: Variant = Data.get_equipment(id).get("short_name")

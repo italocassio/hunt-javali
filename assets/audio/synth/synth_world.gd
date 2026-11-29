@@ -5,7 +5,9 @@ extends RefCounted
 
 ## Synthesized on first use (loops and the horde stings), never at startup.
 const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", &"amb_wind_loop", &"horde_wave_start", &"horde_wave_clear",
-	&"ammo_pickup", &"revive_done", &"boar_boss_roar"]
+	&"ammo_pickup", &"revive_done", &"boar_boss_roar",
+	# pantanal 1.0 (F2): the hazard sounds have no recorded file, so they stay out of the startup group
+	&"wasp_swarm", &"water_splash", &"mud_step", &"sting_hit"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",
 	&"ui_error", &"ui_coin"]
@@ -31,6 +33,10 @@ static func build_lazy(id: StringName) -> AudioStreamWAV:
 		&"ammo_pickup": return _ammo_pickup()
 		&"revive_done": return _revive_done()
 		&"boar_boss_roar": return _boss_roar()
+		&"wasp_swarm": return _wasp_swarm()
+		&"water_splash": return _water_splash()
+		&"mud_step": return _mud_step()
+		&"sting_hit": return _sting_hit()
 	return null
 
 
@@ -204,3 +210,49 @@ static func _wind() -> AudioStreamWAV:
 	SynthDsp.noise(b, 0.0, total, 0.7, 100.0, 0.07, 0.0, 0.05, 0.5, 0.6)
 	SynthDsp.noise(b, 0.0, total, 0.25, 100.0, 0.2, 0.05, 0.05, 0.9, 0.7)
 	return SynthDsp.to_stream(SynthDsp.make_loop(b, 0.4), 0.6, true)
+
+
+## Wading step, ~0.4 s: a low plop, a dull body of water and a few late drops.
+static func _water_splash() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.4)
+	SynthDsp.tone(b, 0.0, 0.14, 210.0, 90.0, 0.7, 0.05, SynthDsp.SHAPE_SINE, 0.002)
+	SynthDsp.noise(b, 0.0, 0.3, 0.6, 0.09, 0.25, 0.04, 0.004)
+	SynthDsp.noise(b, 0.02, 0.12, 0.25, 0.04, 0.8, 0.5, 0.003)
+	for t: float in [0.17, 0.23, 0.31]:
+		SynthDsp.tone(b, t, 0.05, 700.0 + t * 900.0, 380.0, 0.16, 0.02, SynthDsp.SHAPE_SINE, 0.001)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Mud suction step, ~0.5 s: a dull thud, a slow wet squelch that slides down and a late sucking pop.
+static func _mud_step() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.5)
+	SynthDsp.tone(b, 0.0, 0.16, 90.0, 55.0, 0.8, 0.07, SynthDsp.SHAPE_SINE, 0.004)
+	SynthDsp.noise(b, 0.0, 0.25, 0.5, 0.1, 0.12, 0.0, 0.01)
+	SynthDsp.tone(b, 0.12, 0.28, 240.0, 120.0, 0.25, 0.12, SynthDsp.SHAPE_TRI, 0.03, 0.0, 0.0, 17.0, 0.12)
+	SynthDsp.noise(b, 0.12, 0.25, 0.2, 0.1, 0.3, 0.0, 0.04, 22.0, 0.7)
+	SynthDsp.tone(b, 0.36, 0.07, 160.0, 420.0, 0.35, 0.03, SynthDsp.SHAPE_SINE, 0.003)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Sting, ~0.2 s: a dry sharp prick, a bright falling chirp over a tiny click.
+static func _sting_hit() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.22)
+	SynthDsp.noise(b, 0.0, 0.03, 0.7, 0.008, 0.9, 0.7, 0.0005)
+	SynthDsp.tone(b, 0.0, 0.16, 3400.0, 1500.0, 0.55, 0.05, SynthDsp.SHAPE_TRI, 0.001)
+	SynthDsp.tone(b, 0.0, 0.1, 5200.0, 2600.0, 0.2, 0.03, SynthDsp.SHAPE_SINE, 0.001)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Wasp swarm, 1.4 s loop: several detuned saws near 220 Hz with fast wobble and ragged amplitude,
+## over a thin high noise band. Nervous and edgy, it should sit in the upper mids.
+static func _wasp_swarm() -> AudioStreamWAV:
+	var total: float = 1.7
+	var b: PackedFloat32Array = SynthDsp.buf(total)
+	var freqs: Array[float] = [196.0, 213.0, 231.0, 254.0, 277.0]
+	for i: int in freqs.size():
+		var f: float = freqs[i]
+		SynthDsp.tone(b, 0.0, total, f, f * 1.03, 0.2, 100.0, SynthDsp.SHAPE_SAW, 0.02, 11.0 + float(i) * 4.3, 0.55, 13.0 + float(i) * 2.1, 0.05)
+	SynthDsp.tone(b, 0.0, total, 880.0, 920.0, 0.05, 100.0, SynthDsp.SHAPE_TRI, 0.02, 19.0, 0.8, 9.0, 0.04)
+	SynthDsp.noise(b, 0.0, total, 0.12, 100.0, 0.7, 0.5, 0.02, 27.0, 0.8)
+	SynthDsp.drive(b, 1.5)
+	return SynthDsp.to_stream(SynthDsp.make_loop(b, 0.3), 0.55, true)

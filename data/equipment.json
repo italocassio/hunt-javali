@@ -17,6 +17,10 @@
     {"id": "thermal_scope", "name": "Mira térmica", "short_name": "Térmica", "description": "Ao mirar, destaca javalis até 150 m.",
      "kind": "passive", "price": 150, "currency": "gold", "max_per_hunt": 1, "effect": {"highlight_range_m": 150.0}},
     {"id": "scout_drone", "name": "Drone batedor", "short_name": "Drone", "description": "Revela todos os javalis no minimapa por 10 s. Consumível.",
-     "kind": "consumable", "price": 400, "currency": "money", "max_per_hunt": 3, "effect": {"reveal_s": 10.0, "use_time_s": 1.2, "effect_at": 0.7}}
+     "kind": "consumable", "price": 400, "currency": "money", "max_per_hunt": 3, "effect": {"reveal_s": 10.0, "use_time_s": 1.2, "effect_at": 0.7}},
+    {"id": "rubber_boots", "name": "Perneira de borracha", "short_name": "Perneira",
+     "description": "Perneira grossa até o joelho. Na água rasa, metade do risco de ferrão de arraia.",
+     "kind": "passive", "price": 1200, "currency": "money", "max_per_hunt": 1,
+     "effect": {"sting_chance_mult": 0.5}}
   ]
 }

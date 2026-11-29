@@ -1040,7 +1040,7 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
 Toca os MP3 gravados em `res://assets/audio/sfx/<id>.mp3` (um por id; gerados com ElevenLabs a partir de
 `assets/audio/sfx_prompts.json`; carregados no `_ready()`, ~35 ms em desktop, ~2,2 MB). Para cada id sem
 arquivo, cai na síntese procedural (`AudioStreamWAV` 22050 Hz, mono, 16 bits; só roda se faltar arquivo;
-≤ 400 ms de CPU em desktop). Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`) tocam com
+≤ 400 ms de CPU em desktop). Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
 `AudioStreamMP3.loop = true`. Exceção explícita à regra de arte 100% procedural: estes MP3 são os únicos
 binários de áudio permitidos (`check_scripts` os isenta). Os barramentos `SFX`, `Ambience`, `UI` (filhos de `Master`) são declarados em
 `res://default_bus_layout.tres`: na Web (modo "sample"), barramento criado em código com `AudioServer.add_bus`
@@ -1086,6 +1086,7 @@ Ids (quem toca entre parênteses):
 | Cão (B) | `dog_bark`, `dog_growl`, `dog_yelp`, `dog_whine` |
 | Mundo (B) | `bait_drop`, `amb_cerrado_loop`, `amb_wind_loop`, `victory_sting`, `defeat_sting`, `amb_pantanal_loop` (pantanal 1.0: só síntese, sem MP3; é `LAZY_ID` do `SynthWorld`, sintetiza sob demanda em ~166 ms) |
 | Horda (A, HUD; 0.5.0) | `horde_wave_start`, `horde_wave_clear` (`docs/horda.md` §11.2) |
+| Pantanal, perigos (B `HazardManager`; 0.9.13) | `water_splash`, `mud_step`, `sting_hit` e `wasp_swarm` (este em laço de 1,4 s, por `play_loop`/`stop_loop`). Os quatro são **só síntese** e todos `LAZY_IDS` do `SynthWorld` (sintetizam no primeiro uso, nada no `_ready`: ~5, ~8, ~2 e ~104 ms). Sem MP3 e sem entrada em `assets/audio/sfx_prompts.json` |
 | UI (systems) | `ui_click`, `ui_buy`, `ui_error`, `ui_coin` |
 
 Cooperativo: o Pacote A (`RemoteHunter`) passa a usar `play_3d` para os tiros e passos de aliados, com os
@@ -1119,7 +1120,9 @@ ids de arma e de passo já listados. Nenhum id novo.
   todos os ids de arma, equipamento e cão; `money`, `gold`, `boar`, `crop`, `health`, `ammo`, `lock`,
   `dog_paw`, `app_icon`, `barn` (0.5.0, horda); mapas `map_mato_grosso`, `map_pantanal`, `map_campanha_gaucha`,
   `map_triangulo_mineiro`; toque `btn_fire`, `btn_aim`, `btn_reload`, `btn_swap`, `btn_dog`,
-  `btn_crouch`, `btn_pause`, `joystick_base`, `joystick_knob`. Fallback: sem ícone (texto) / círculos
+  `btn_crouch`, `btn_pause`, `joystick_base`, `joystick_knob`; pantanal 1.0 (F2, 0.9.13): a faixa de status
+  `wading`, `mud`, `bleeding`, `wasps`, `held` (o `held` só entra em uso na F3) e o item de loja
+  `rubber_boots`. Fallback: sem ícone (texto) / círculos
   desenhados com `draw_circle`. `btn_item` saiu da lista em 1.3 (o botão Item genérico acabou; o arquivo pode
   ser apagado pelo art-director).
 - **Ícones da barra de itens e dos botões de item** (1.3): **sem ids novos**. Itens usam `ScenePaths.icon(<item_id>)`
@@ -1162,6 +1165,12 @@ ids de arma e de passo já listados. Nenhum id novo.
 `impact_dust`, `impact_blood`, `impact_wood`: raiz `CPUParticles3D` com `one_shot = true`,
 `emitting = false`, ≤ 24 partículas, `lifetime` ≤ 0,8 s. O A instancia, posiciona, faz `emitting = true` e
 libera após `lifetime * 2`. Máximo 6 simultâneos (o A descarta excedentes). Fallback: nada.
+
+Pantanal 1.0 (F2, 0.9.13), instanciados pelo `HazardManager`: `splash_water` (respingo do passo na água, 14
+partículas, `lifetime` 0,45, `one_shot`) e `mud_puff` (barro do passo no atoleiro, 14 partículas, `lifetime`
+0,55, `one_shot`). `wasp_swarm` é a exceção à regra do `one_shot`: 24 partículas, `lifetime` 0,9 com
+`lifetime_randomness` 0,6 e **`one_shot = false`** — quem instancia liga e desliga `emitting` enquanto a nuvem
+persegue o caçador, e o teto de 6 partículas simultâneas continua valendo.
 
 ### 7.11 Caçador aliado — `res://assets/models/hunter/hunter_visual.tscn`
 - Raiz `Node3D` estendendo `HunterVisualBase` (`res://assets/models/hunter/hunter_visual.gd`). Origem no

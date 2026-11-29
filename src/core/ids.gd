@@ -61,6 +61,7 @@ const I_EXTRA_AMMO: StringName = &"extra_ammo"
 const I_THERMAL_SCOPE: StringName = &"thermal_scope"
 const I_SCOUT_DRONE: StringName = &"scout_drone"
 const I_ENERGY_DRINK: StringName = &"energy_drink"
+const I_RUBBER_BOOTS: StringName = &"rubber_boots"   # pantanal 1.0 (F2): halves the stingray risk
 
 # Dogs
 const D_CARAMELO: StringName = &"caramelo"
@@ -103,5 +104,3 @@ const S_MUD: StringName = &"mud"
 const S_BLEEDING: StringName = &"bleeding"
 const S_SWARMED: StringName = &"swarmed"
 const S_HELD: StringName = &"held"
-# No I_RUBBER_BOOTS here yet: test_data demands that every Ids.I_* already exists in data/equipment.json,
-# so the id and the item entry land together in F2 (docs/plano_pantanal.md section 5.4).

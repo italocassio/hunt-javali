@@ -28,9 +28,14 @@ dela, e esta seção é a única memória entre sessões.
 | F0 — contrato | — | **feita** (2026-11-28; `check_scripts` 19/19 e `unit_tests` 589/589) |
 | F1 — mapa jogável, sem perigos | 0.9.12 | **publicada** (2026-11-29) |
 | F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | **publicada** (2026-11-29) |
-| F3 — jacaré | 0.9.14 | a fazer |
-| F4 — sucuri | 0.9.15 | a fazer |
+| F3 — jacaré | **0.9.16** | **publicada** (2026-11-29) |
+| F4 — sucuri | 0.9.17 | a fazer |
 | F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
+
+**As versões escorregaram em um número.** O plano reservava 0.9.14 para a F3 e 0.9.15 para a F4, mas,
+depois de ele ser escrito, a frente de som gastou **as duas** (0.9.14: os quatro sons da F2 virando gravação;
+0.9.15: os onze ids restantes da biblioteca). A F3 saiu na primeira livre, **0.9.16**, e a F4 sai na 0.9.17.
+A F5 continua sendo a **1.0.0**, que é marco e não contagem.
 
 ### 0.1 Obrigações de toda sessão de fase
 1. **Ler primeiro:** este documento inteiro, `CLAUDE.md` e as seções de `docs/arquitetura.md` citadas na fase.
@@ -118,6 +123,74 @@ Resíduos:
 - **A sucuri e o jacaré continuam só como marcação**: os `HazardSpot` de `anaconda` e os `PredatorSpawns` do
   mapa estão lá, sem leitor, esperando a F3 e a F4.
 - `PROTOCOL_VERSION` continua **1** (a F2 não tocou na rede, como manda o R1).
+
+**F3 (publicada em 0.9.16, 2026-11-29).** O jacaré: `Predator` + `PredatorPuppet`, o estado "preso", a
+réplica na rede com `PROTOCOL_VERSION` **1 → 2**, e o drone marcando predador. Suítes: `check_scripts`
+19/19, `unit_tests` 659/659, `flow_test` 25/25, `playthrough` 23/23, `net_unit` 19/19 (sandbox
+`net_predator` 40/40), `net_test` 17/17. Mato Grosso intacto: nenhum contrato dele declara `hazards`.
+
+Decisões de integração desta fase, que valem como contrato daqui para a frente:
+- **`C_PREDATOR_HIT` (0x48) nasceu aqui, e por necessidade.** O `C_SHOT` carrega **só id de javali**, então o
+  tiro do cliente no predador virava sangue na tela e nunca chegava ao anfitrião: **só o anfitrião matava
+  jacaré**, e o critério de aceite 5 ("um preso, o outro mata o jacaré e solta") valia pela metade. Como o
+  `PROTOCOL_VERSION` já ia 1 → 2 nesta versão, o registro saiu de graça; depois exigiria um protocolo 3.
+  Validado como acerto de javali: predador vivo, dano ≤ dano da arma, distância ≤ alcance, e a distância
+  medida no anfitrião dentro de `net.hit_claim_tolerance_m`.
+- **Todo dano no caçador é aplicado pela máquina da vítima (R1 ao pé da letra), inclusive a mordida da
+  investida.** O `Predator` nunca chama `apply_damage` em caçador: empurra os números com
+  `Player.set_held_source(kind, damage_per_s, drag_speed_mps, jaws_m, bite_damage)` — mesmo padrão "push" que
+  o `HazardManager` da F2 usa para `set_hazard_state` — e chama `set_held`. **`PlayerBase.set_held` não
+  mudou de assinatura**: quem quiser isso no contrato tem de acrescentar `set_held_source` a
+  `src/core/player_base.gd`.
+- **Vítima remota só é solta por `C_GRAB_ESCAPE`**, com um cão de guarda de `struggle_s + retreat_s` para um
+  cliente mudo nunca travar o predador em `hold`.
+- **A trava de `shore_margin_m` é prisão de posição, não vontade do steering:** `_clamp_to_water` puxa a
+  posição de volta dentro do integrador. É o que torna a margem segura uma promessa, e tem teste.
+- **Arrasto pelo movimento normal** (o `wish` vira "ir para as mandíbulas"), nunca teleporte: colisão,
+  gravidade e rampa continuam valendo.
+- **`Ids.PS_BASKING` ganhou significado**, que o plano listava sem explicar: descansar **na superfície**
+  enquanto há caçador dentro de `warn_radius_m` que **não** entrou na água. Assim o jogador vê o jacaré
+  antes de pisar. Trocar a semântica é trocar um `elif` em `predator.gd`.
+- **A seção `R_PREDATOR` do `H_SNAPSHOT` é autodescrita** (começa pelo byte de tipo) e **omitida quando não
+  há predador** — as seções de javali e cão não têm byte de tipo, e é isso que mantém o quadro dos outros
+  modos byte a byte igual ao de antes. Pior caso medido: **332 B** contra `net.max_frame_bytes` = 1100.
+- **Assimetria conhecida e aceita:** `EV_HUNTER_HELD` não carrega id de predador, mas `C_GRAB_ESCAPE` pede
+  `predator u8`. O anfitrião trata o byte como **dica** e solta quem estiver segurando aquele slot. Como um
+  caçador só pode estar preso por um predador de cada vez, o campo é redundante, não ambíguo.
+- **Dados novos:** `turn_speed_deg_s` em `hazards.json` (180 no jacaré, 90 na sucuri), espelhando o
+  `turn_speed_deg_s` do javali da §8.6; e `loading.step_weights.hazards` = 1 em `game.json`, que fecha um
+  resíduo da F2.
+- **Sons:** `caiman_hiss`, `caiman_bite` e `caiman_death`, gravados no ElevenLabs. O sibilo serve aos dois
+  usos (aviso a 25 m e telegrafia de 0,9 s) com `pitch` diferente.
+
+Resíduos:
+- **Nada foi visto renderizado em jogo.** `tests/shots/map_shot.tscn` monta só o `MapRoot`, **sem o
+  `HazardManager` e sem predador**, então ele não mostra o jacaré. O visual foi conferido em cena isolada
+  (566 tris, submerso/bocada/morte), nunca na água de verdade do Pantanal — o Y da marola pode precisar de
+  ajuste. **Quem fizer a F4 deve estender o `map_shot`, ou fazer um shot da caçada, antes de publicar.**
+- **`python tests/web/mobile_probe.py` não rodou.** O `build/web` da árvore era o da 0.9.15 e nenhum grupo
+  do probe sabe fazer o caçador ser preso. O que o toque mudou tem teste unitário
+  (`test_touch_fire_button_becomes_the_knife_prompt_while_held`): rótulo nos dois botões de tiro, nenhum
+  botão novo e nenhum botão de lugar trocado.
+- **Som nunca foi ouvido** (headless não toca) e **desempenho na Web não foi medido** (sem
+  `load_ab.py --throttle=4`). Cada jacaré é 1 visual de 566 tris + 2 `HitZone`, ≤ 4 vivos.
+- **`EV_FULL_SYNC` não cobre predador nem presa.** O predador se recupera sozinho (o snapshot o relista a
+  10 Hz) e o estado preso sobrevive na máquina da vítima. **Buraco conhecido, igual ao do `EV_BOSS_HP`:** uma
+  presa que *começa* enquanto o cliente está cortado nunca chega a ele, e o anfitrião solta pelo cão de
+  guarda (12 s). Não exercitado por teste.
+- **Encontros repetidos não foram medidos.** O R8 vale para **um** encontro (medido 19,9 de vida; pior caso
+  de dados 63 ≤ 65). Dois encontros seguidos somam mais de 100: o jacaré recua `retreat_s` = 6 s e volta a
+  notar quem continuar na água. O plano não proíbe e o caçador pode sair da água, mas ninguém balanceou.
+- **O HUD do aliado não mostra "aliado preso".** `GameEvents.hunter_held`/`hunter_freed` são emitidos em
+  todas as máquinas, mas nenhum elemento de HUD os consome. A faixa do caçador local funciona (`S_HELD`).
+- **Armadilha achada ao fechar, que a F4 vai encontrar:** `set_held(true)` põe a faca na mão e **ser solto
+  não a guarda de volta**. No teste de rede isso fez o cliente "atirar" 8 vezes com a faca a 6 m do jacaré,
+  sem acertar nada. Se isso é o comportamento desejado em jogo, ninguém decidiu — o dono nunca foi
+  perguntado. O teste agora chama `bot_select_weapon(0)` antes de resgatar.
+- **A sucuri continua sem leitor:** `PREDATOR_KINDS` do `HazardManager` tem só `caiman` e o campo `anaconda`
+  do contrato segue ignorado. O `Predator` já é genérico para ela (`stalk_speed_mps` 0, `single_use`,
+  `trigger_radius_m`, `retreat_s` 999): **a F4 não deve escrever lógica de presa nenhuma**, só montar o bicho
+  a partir do `HazardSpot` em vez do `Marker3D` de `PredatorSpawns`.
 
 ---
 
@@ -623,7 +696,7 @@ tiro vira o golpe de faca). Suba config/version para 0.9.14, publique main + gh-
 limpo, e feche atualizando a seção 0 do plano.
 ```
 
-### Prompt da F4 — sucuri (jogo 0.9.15)
+### Prompt da F4 — sucuri (jogo 0.9.17)
 ```text
 Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md. Rode a F4 e só a F4.
 
@@ -640,7 +713,11 @@ assets/models/fauna/anaconda_visual.tscn e o assobio).
 Respeite as mesmas restrições da F3 (R1, R2, R3, R8) e os contratos 3 e 5 do Pantanal, que são os que têm
 sucuri (seção 5.2).
 
-Valide com os comandos da seção 8. Suba config/version para 0.9.15, publique main + gh-pages a partir de
+Antes de publicar, veja o bicho renderizado: a F3 fechou sem nunca olhar o jacaré em jogo, porque o
+tests/shots/map_shot.tscn monta só o MapRoot, sem HazardManager e sem predador. Estenda-o, ou faça um shot
+da caçada, e olhe a sucuri na água de verdade.
+
+Valide com os comandos da seção 8. Suba config/version para 0.9.17, publique main + gh-pages a partir de
 worktree limpo, e feche atualizando a seção 0 do plano.
 ```
 

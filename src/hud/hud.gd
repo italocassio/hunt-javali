@@ -1158,6 +1158,13 @@ func _poll_world() -> void:
 			if bp.is_finite():
 				_revealed.append(bp)
 				_marks.append({"pos": bp, "kind": MapMarkers.KIND_REVEALED})
+		# The scout drone also marks the predators (docs/plano_pantanal.md section 7): without it the caiman
+		# never shows on the minimap. Same colour and shape as a revealed boar, no new marker kind.
+		for id: int in _world.get_predator_ids():
+			var pp: Vector3 = _world.get_predator_position(id)
+			if pp.is_finite():
+				_revealed.append(pp)
+				_marks.append({"pos": pp, "kind": MapMarkers.KIND_REVEALED})
 	_minimap.revealed = _revealed
 	_marked_points.resize(0)
 	var seen: PackedVector3Array = _world.get_marked_boar_positions()

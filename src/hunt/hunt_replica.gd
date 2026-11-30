@@ -59,6 +59,10 @@ const SNAP_FLAG_CROP_ATTACK: int = 1     # H_SNAPSHOT flags b0
 const HUNTER_REVIVED_BYTES: int = 2      # EV_HUNTER_REVIVED body: target_slot u8, by_slot u8
 const AMMO_CRATE_BYTES: int = 3          # EV_AMMO_CRATE body: crate u8, available u8, taker_slot u8
 const BOSS_HP_BYTES: int = 1             # EV_BOSS_HP body: pct u8 (0..100)
+## Pantanal F3 (docs/plano_pantanal.md section 3.1): the predator section of H_SNAPSHOT and its two events.
+const SNAP_PREDATOR_BYTES: int = 9       # id u8, kind u8, xz 2 x u16, yaw u8, state u8, target_slot u8
+const PREDATOR_DEATH_BYTES: int = 6      # EV_PREDATOR_DEATH body: predator u8, kind u8, xz 2 x u16
+const HUNTER_HELD_BYTES: int = 3         # EV_HUNTER_HELD body: slot u8, kind u8, on u8
 const DEFAULT_INTERP_DELAY_MS: float = 200.0
 const DEFAULT_THERMAL_RANGE_M: float = 150.0
 ## Host-clock estimate: follows the freshest snapshot at once, eases down slowly when packets come late.
@@ -85,6 +89,9 @@ var _thermal_timer: float = 0.0
 var _eaten_scratch: PackedInt32Array = PackedInt32Array()
 var _dogs: Dictionary = {}              # owner slot -> DogPuppet
 var _dogs_seen: PackedInt32Array = PackedInt32Array()
+var _predators: Dictionary = {}         # predator id -> PredatorPuppet (alive and dead)
+var _predator_ids: PackedInt32Array = PackedInt32Array()   # alive ones, in the order they first showed up
+var _held_by: int = -1                  # predator id that holds the local hunter; -1 = none
 var _dog_breeds: Dictionary = {}        # owner slot -> breed id (roster); no entry = that slot has no dog
 ## Reconnecting (section 4.7.7): no charge is judged and no C_* is queued, from net_reconnect_changed(true) to
 ## the last replayed record of the EV_FULL_SYNC.
@@ -103,6 +110,8 @@ var dog_commands_claimed: int = 0
 var full_syncs_applied: int = 0
 var revives_claimed: int = 0
 var ammo_crates_claimed: int = 0
+var grab_escapes_claimed: int = 0
+var predator_hits_claimed: int = 0
 
 
 func setup(world: HuntWorld, heightmap: Heightmap, map_rect: Rect2, crop: CropManager) -> void:
@@ -121,6 +130,9 @@ func setup(world: HuntWorld, heightmap: Heightmap, map_rect: Rect2, crop: CropMa
 		GameEvents.thermal_vision_changed.connect(_on_thermal_changed)
 	if not GameEvents.dog_command_requested.is_connected(request_dog_command):
 		GameEvents.dog_command_requested.connect(request_dog_command)
+	# Pantanal F3: the local hunter freed itself (knife or struggle, judged on this machine) -> C_GRAB_ESCAPE.
+	if not GameEvents.hunter_freed.is_connected(_on_hunter_freed):
+		GameEvents.hunter_freed.connect(_on_hunter_freed)
 
 
 ## Which slots brought which dog (the roster). The snapshot only says "slot N has a dog".
@@ -129,6 +141,8 @@ func set_dog_breeds(breeds: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
+	if GameEvents.hunter_freed.is_connected(_on_hunter_freed):
+		GameEvents.hunter_freed.disconnect(_on_hunter_freed)
 	if GameEvents.dog_command_requested.is_connected(request_dog_command):
 		GameEvents.dog_command_requested.disconnect(request_dog_command)
 	if GameEvents.shot_fired.is_connected(_on_shot_fired):
@@ -157,6 +171,12 @@ func _process(delta: float) -> void:
 			_queue_charge_claim(id)
 	for slot: int in _dogs:
 		(_dogs[slot] as DogPuppet).update_pose(t, delta)
+	for id: int in _predator_ids:
+		var pp: PredatorPuppet = _predators[id]
+		pp.update_pose(t, delta)
+		# The jaws move while they drag: the local victim follows the pose this machine shows (4.3).
+		if _held_by == id and local != null and local.is_held():
+			local.set_held(true, pp.global_position)
 
 
 # --- Clock ---------------------------------------------------------------------------------------
@@ -222,6 +242,68 @@ func apply_snapshot_dogs(inp: StreamPeerBuffer, t_ms: int) -> void:
 	for slot: int in _dogs.keys():
 		if not _dogs_seen.has(slot):
 			remove_dog(slot)
+
+
+## Predator section of H_SNAPSHOT (pantanal F3): R_PREDATOR u8, n u8, n x { id u8, kind u8, xz 2 x u16, yaw u8,
+## state u8, target_slot u8 }. Absent in a hunt without predators, so the caller only gets here when the next byte
+## is R_PREDATOR. A predator appears the first time it is listed (there is no spawn event for it).
+func apply_snapshot_predators(inp: StreamPeerBuffer, t_ms: int) -> void:
+	if inp.get_available_bytes() < 2 or inp.data_array[inp.get_position()] != NetCodec.R_PREDATOR:
+		return
+	inp.get_u8()
+	var n: int = inp.get_u8()
+	for i: int in n:
+		if inp.get_available_bytes() < SNAP_PREDATOR_BYTES:
+			return
+		var id: int = inp.get_u8()
+		var kind_index: int = inp.get_u8()
+		var xz: Vector2 = NetCodec.get_xz(inp, _rect)
+		var yaw: float = NetCodec.u8_to_angle(inp.get_u8())
+		var state_index: int = inp.get_u8()
+		var slot: int = inp.get_u8()
+		if kind_index >= NetCodec.PREDATOR_KINDS.size() or state_index >= NetCodec.PREDATOR_STATES.size():
+			continue
+		var kind: StringName = NetCodec.PREDATOR_KINDS[kind_index]
+		var p: PredatorPuppet = _predators.get(id) as PredatorPuppet
+		if p == null:
+			p = _create_predator(id, kind, xz, yaw)
+		if p != null:
+			p.push_sample(float(t_ms), xz, yaw, NetCodec.PREDATOR_STATES[state_index], slot)
+
+
+func _create_predator(id: int, kind: StringName, xz: Vector2, yaw: float) -> PredatorPuppet:
+	var p: PredatorPuppet = PredatorPuppet.new()
+	p.setup(id, kind, xz, yaw, _world)
+	p.hit_by_local.connect(_on_predator_hit_by_local)
+	add_child(p)
+	_predators[id] = p
+	_predator_ids.append(id)
+	return p
+
+
+## The local weapon hit a predator replica ("favor the shooter", docs/arquitetura.md section 8.12): the feedback is
+## immediate here and the damage is claimed to the host, one C_PREDATOR_HIT per hit (predator u8, zone u8, weapon u8,
+## damage u16 x0.1, dist u16 x0.1 m). A record of its own because C_SHOT's hit entries only carry boar ids.
+func _on_predator_hit_by_local(p: PredatorPuppet, hit: HitInfo) -> void:
+	if _suspended or _world == null or not p.alive:
+		return   # reconnecting: a hit that could never be claimed is not shown either
+	var zone_index: int = NetCodec.ZONES.find(hit.zone)
+	var weapon_index: int = NetCodec.KNIFE_WEAPON_INDEX if hit.weapon_id == Ids.KNIFE \
+		else _weapon_ids.find(hit.weapon_id)
+	if zone_index < 0 or weapon_index < 0:
+		return
+	var at: int = _begin_claim(NetCodec.C_PREDATOR_HIT)
+	_claims.put_u8(p.predator_id & 0xFF)
+	_claims.put_u8(zone_index)
+	_claims.put_u8(weapon_index)
+	_claims.put_u16(clampi(roundi(hit.damage * DAMAGE_WIRE_SCALE), 0, 65535))
+	_claims.put_u16(clampi(roundi(hit.distance_m * DIST_WIRE_SCALE), 0, 65535))
+	_end_claim(at)
+	predator_hits_claimed += 1
+	p.play_hit(hit.zone)
+	# Same signal the host's Predator emits: the hit marker and the "shot hit" of this machine (the id is a
+	# predator id and no listener reads it).
+	GameEvents.boar_hit.emit(p.predator_id, hit.zone, hit.damage, hit.position, hit.shot_id)
 
 
 func _create_dog(owner_slot: int, xz: Vector2, yaw: float, health: float) -> DogPuppet:
@@ -325,6 +407,10 @@ func _on_full_sync(inp: StreamPeerBuffer) -> void:
 		(_puppets[id] as BoarPuppet).clear_samples()
 	for slot: int in _dogs:
 		(_dogs[slot] as DogPuppet).clear_samples()
+	# Predators are not replayed in the sync (as EV_BOSS_HP is not): the next snapshot lists every live one again,
+	# so the puppets rebuild themselves. A grab that BEGAN while this client was cut is the gap (see the F3 report).
+	for id: int in _predator_ids:
+		(_predators[id] as PredatorPuppet).clear_samples()
 	full_syncs_applied += 1
 	full_sync_started.emit(crop_pct)
 	if _replay_left == 0:
@@ -390,6 +476,89 @@ func _apply_record(type: int, inp: StreamPeerBuffer, length: int) -> void:
 			# Horde boss: pct u8 (0..100), 4 Hz while it lives and 0 once it dies. Straight to the HUD.
 			if length >= BOSS_HP_BYTES:
 				GameEvents.horde_boss_health_changed.emit(float(clampi(inp.get_u8(), 0, 100)))
+		NetCodec.EV_PREDATOR_DEATH:
+			if length >= PREDATOR_DEATH_BYTES:
+				_on_predator_death(inp)
+		NetCodec.EV_HUNTER_HELD:
+			if length >= HUNTER_HELD_BYTES:
+				_on_hunter_held(inp)
+
+
+## EV_PREDATOR_DEATH: predator u8, kind u8, xz 2 x u16. The puppet plays its death (and emits predator_killed);
+## a predator that was holding somebody is no longer holding it, which the host also says with EV_HUNTER_HELD.
+func _on_predator_death(inp: StreamPeerBuffer) -> void:
+	var id: int = inp.get_u8()
+	inp.get_u8()   # kind: the puppet already knows it
+	var xz: Vector2 = NetCodec.get_xz(inp, _rect)
+	var p: PredatorPuppet = _predators.get(id) as PredatorPuppet
+	if p == null or not p.alive:
+		return
+	p.die(xz)
+	var at: int = _predator_ids.find(id)
+	if at >= 0:
+		_predator_ids.remove_at(at)
+
+
+## EV_HUNTER_HELD: slot u8, kind u8, on u8. For THIS machine's hunter it starts / ends the grab, which is then
+## judged here (R1: hold_damage_per_s and the escape run on the victim's machine). For an ally it is only news,
+## so the HUD can show it and the player can go and shoot the predator.
+func _on_hunter_held(inp: StreamPeerBuffer) -> void:
+	var slot: int = inp.get_u8()
+	var kind_index: int = inp.get_u8()
+	var on: bool = inp.get_u8() != 0
+	if kind_index >= NetCodec.PREDATOR_KINDS.size():
+		return
+	var kind: StringName = NetCodec.PREDATOR_KINDS[kind_index]
+	var local: PlayerBase = _world.get_player() if _world != null else null
+	if _world == null or slot != _world.get_local_slot() or local == null:
+		if on:
+			GameEvents.hunter_held.emit(slot, kind)
+		else:
+			GameEvents.hunter_freed.emit(slot, kind)
+		return
+	if not on:
+		_held_by = -1
+		local.set_held(false, local.global_position)
+		return
+	var p: PredatorPuppet = _nearest_predator(kind, local.global_position)
+	var at: Vector3 = p.global_position if p != null else local.global_position
+	_held_by = p.predator_id if p != null else -1
+	var def: Dictionary = Data.get_predator_def(kind)
+	if local.has_method(&"set_held_source"):
+		local.call(&"set_held_source", kind, float(def.get("hold_damage_per_s", 0.0)),
+			float(def.get("drag_speed_mps", 0.0)), float(def.get("trigger_radius_m", 0.0)),
+			float(def.get("lunge_damage", 0.0)))   # the bite is applied here, on the victim's machine (R1)
+	local.set_held(true, at)
+
+
+## Live puppet of that kind nearest to `at` (the one that grabbed: EV_HUNTER_HELD does not carry its id).
+func _nearest_predator(kind: StringName, at: Vector3) -> PredatorPuppet:
+	var best: PredatorPuppet = null
+	var best_d: float = INF
+	var from: Vector2 = Vector2(at.x, at.z)
+	for id: int in _predator_ids:
+		var p: PredatorPuppet = _predators[id]
+		if p.kind != kind:
+			continue
+		var d: float = from.distance_squared_to(p.get_xz())
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## The local hunter got free (knife, struggle): tell the host so its predator lets go (C_GRAB_ESCAPE).
+func _on_hunter_freed(slot: int, _kind: StringName) -> void:
+	if _world == null or slot != _world.get_local_slot() or _held_by < 0:
+		return
+	var predator_id: int = _held_by
+	_held_by = -1
+	if _suspended:
+		return
+	var at: int = _begin_claim(NetCodec.C_GRAB_ESCAPE)
+	_claims.put_u8(predator_id & 0xFF)
+	_end_claim(at)
+	grab_escapes_claimed += 1
 
 
 ## EV_HORDE_WAVE: wave u8, wave_count u8, phase u8, countdown u16 (x0.1 s), wave_total u8, killed_before u8.
@@ -676,6 +845,31 @@ func get_boar_type(boar_id: int) -> StringName:
 func get_boar_zone_position(boar_id: int, zone: StringName) -> Vector3:
 	var p: BoarPuppet = _puppets.get(boar_id) as BoarPuppet
 	return p.get_zone_position(zone) if p != null and p.is_inside_tree() else Vector3.INF
+
+
+## --- Predator getters (the same answers the HazardManager gives on the host) ---
+
+func get_predator_ids() -> PackedInt32Array:
+	return _predator_ids
+
+
+func get_predator_puppet(predator_id: int) -> PredatorPuppet:
+	return _predators.get(predator_id) as PredatorPuppet
+
+
+func get_predator_position(predator_id: int) -> Vector3:
+	var p: PredatorPuppet = _predators.get(predator_id) as PredatorPuppet
+	return p.global_position if p != null and p.is_inside_tree() else Vector3.INF
+
+
+func get_predator_kind(predator_id: int) -> StringName:
+	var p: PredatorPuppet = _predators.get(predator_id) as PredatorPuppet
+	return p.kind if p != null else &""
+
+
+func get_predator_state(predator_id: int) -> StringName:
+	var p: PredatorPuppet = _predators.get(predator_id) as PredatorPuppet
+	return p.get_state() if p != null else &""
 
 
 func get_nearest_boar_position(from: Vector3) -> Vector3:

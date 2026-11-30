@@ -283,7 +283,7 @@ func test_net_reconnect_signals_exist_and_are_inert_offline() -> void:
 # --- NetCodec ---
 
 func test_codec_constants_and_tables() -> void:
-	eq(NetCodec.PROTOCOL_VERSION, 1, "versao do protocolo")
+	eq(NetCodec.PROTOCOL_VERSION, 2, "versao do protocolo")
 	eq(NetCodec.FRAME_HEADER_BYTES, 5, "cabecalho do quadro")
 	eq(NetCodec.RECORD_HEADER_BYTES, 3, "cabecalho do registro")
 	eq(NetCodec.HUNTER_STATE_BYTES, 14, "estado do cacador")

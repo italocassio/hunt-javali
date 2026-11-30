@@ -84,6 +84,7 @@ const SFX_IDS: Array[StringName] = [
 	&"water_splash", &"mud_step", &"sting_hit", &"wasp_swarm",
 	&"amb_pantanal_loop", &"ammo_pickup", &"bait_throw", &"bandage_wrap", &"boar_boss_roar", &"breath_tired", &"drink_gulp",
 	&"energy_drink", &"horde_wave_start", &"horde_wave_clear", &"knife_swing", &"revive_done",
+	&"caiman_hiss", &"caiman_bite", &"caiman_death",
 ]
 ## Ids played with Sfx.play_loop instead of Sfx.play.
 const LOOP_SFX_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop", &"amb_pantanal_loop", &"wasp_swarm"]

@@ -51,7 +51,7 @@
   },
   "loading": {
     "step_weights": {"heightmap": 1, "terrain": 5, "props_water": 8, "flora": 3, "minimap": 1, "crop": 1, "environment": 1,
-                     "player": 12, "dog": 2, "boar_warmup": 4, "shader_warmup": 60, "start": 3},
+                     "player": 12, "hazards": 1, "dog": 2, "boar_warmup": 4, "shader_warmup": 60, "start": 3},
     "warmup_yaw_steps": 4,
     "settle_frames": 3,
     "settle_frame_ms": 120,

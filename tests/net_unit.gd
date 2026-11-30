@@ -22,6 +22,8 @@ extends Node
 ##   net_horde2     horde level 2 over the byte path: revive (HF_DOWNED, C_REVIVE, EV_HUNTER_REVIVED), ammo   RESULT:
 ##                  crates (C_AMMO_CRATE, EV_AMMO_CRATE, F8 replay), bleed-out, both down = DEFEAT_DEATH
 ##   net_mode       room mode (L_LOBBY / L_START byte of the mode), host_select_mode                NET_MODE_SELFTEST
+##   net_predator   F3 do Pantanal: predador replicado no cliente (R_PREDATOR), EV_HUNTER_HELD no aliado e        RESULT:
+##                  C_GRAB_ESCAPE do cliente que se soltou com a faca; teto de 65 de dano no encontro
 ##   player_horde2  A1: horde level 2 player rules: counted ammo, crates, confine, downed / revive, bleed-out   RESULT:
 ##   player_stamina F2: stamina: sprint drain, exhaustion, regen, recover threshold, message, HealthStrip bar   RESULT:
 ##   player_knife   F4/0.9.9: equippable knife (X equips, fire swings, hit at the press, cadence, gates, shot ids), Faca button   RESULT:
@@ -63,6 +65,11 @@ const SANDBOXES: Array[Dictionary] = [
 	# Fixed at the source in 0.9.9: net_horde2_test._wait_until never gives up before WAIT_REAL_FLOOR_S of wall time.
 	{"name": "net_horde2", "scene": "res://src/hunt/debug/net_horde2_test.tscn", "limit_s": 120.0},
 	{"name": "net_mode", "scene": "res://src/net/debug/net_mode_selftest.tscn", "limit_s": 60.0},
+	# F3 of docs/plano_pantanal.md: the caiman over the byte path (R_PREDATOR in the snapshot, EV_HUNTER_HELD,
+	# C_GRAB_ESCAPE). The three checks the owner asked for by name are in "must_pass".
+	{"name": "net_predator", "scene": "res://src/hunt/debug/net_predator_test.tscn", "limit_s": 180.0,
+		"must_pass": ["client_got_the_predator", "ev_hunter_held_crossed", "ally_sees_the_grab",
+			"c_grab_escape_crossed", "host_applied_the_claim", "encounter_under_the_65_ceiling"]},
 	{"name": "player_horde2", "scene": "res://src/player/debug/player_horde2_test.tscn", "limit_s": 120.0},
 	{"name": "player_stamina", "scene": "res://src/player/debug/player_stamina_test.tscn", "limit_s": 120.0},
 	{"name": "player_knife", "scene": "res://src/player/debug/player_knife_test.tscn", "limit_s": 120.0},

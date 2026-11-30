@@ -40,6 +40,14 @@ const AMMO_CRATE_BYTES: int = 3          # EV_AMMO_CRATE body: crate u8, availab
 const REVIVE_CLAIM_BYTES: int = 1        # C_REVIVE body: target_slot u8
 const AMMO_CRATE_CLAIM_BYTES: int = 1    # C_AMMO_CRATE body: crate u8
 const BOSS_HP_BYTES: int = 1             # EV_BOSS_HP body: pct u8 (0..100)
+## Pantanal F3 (docs/plano_pantanal.md section 3.1). The predators ride in the H_SNAPSHOT body, after the dogs, as
+## "R_PREDATOR u8, n u8, n x PREDATOR_ENTRY_BYTES"; a hunt without predators writes nothing at all, so the frame of
+## every other mode is byte for byte what it was.
+const PREDATOR_ENTRY_BYTES: int = 9     # id u8, kind u8, xz 2 x u16, yaw u8, state u8, target_slot u8
+const PREDATOR_DEATH_BYTES: int = 6     # EV_PREDATOR_DEATH body: predator u8, kind u8, xz 2 x u16
+const HUNTER_HELD_BYTES: int = 3        # EV_HUNTER_HELD body: slot u8, kind u8, on u8
+const GRAB_ESCAPE_CLAIM_BYTES: int = 1  # C_GRAB_ESCAPE body: predator u8
+const PREDATOR_HIT_CLAIM_BYTES: int = 7 # C_PREDATOR_HIT body: predator u8, zone u8, weapon u8, damage u16, dist u16
 ## Rounding slack of the u16 fields when comparing a claim with the weapon limits.
 const DAMAGE_SLACK: float = 1.0 / DAMAGE_WIRE_SCALE
 const DIST_SLACK_M: float = 1.0 / DIST_WIRE_SCALE
@@ -72,6 +80,9 @@ var dog_commands_ignored: int = 0
 var full_syncs_written: int = 0
 var revive_claims: int = 0
 var ammo_crate_claims: int = 0
+var grab_escape_claims: int = 0
+var predator_hits_accepted: int = 0
+var predator_hits_rejected: int = 0
 
 
 func setup(world: HuntController, spawner: BoarSpawner) -> void:
@@ -126,6 +137,31 @@ func write_dogs(out: StreamPeerBuffer) -> void:
 		out.put_u8(NetCodec.angle_to_u8(d.get_yaw()))
 		out.put_u8(d.net_state_byte())
 		out.put_u8(clampi(roundi(d.get_health_pct()), 0, MAX_U8))
+
+
+## Predator section of H_SNAPSHOT (pantanal F3): nothing when the hunt has no predator; otherwise
+## R_PREDATOR u8, n u8, n x { id u8, kind u8, xz 2 x u16, yaw u8, state u8, target_slot u8 }.
+## Alive predators only, at most NetCodec.MAX_PREDATORS_PER_HUNT: 2 + 4 x 9 = 38 bytes in the worst case.
+func write_predators(out: StreamPeerBuffer, predators: Array[Predator]) -> void:
+	var n: int = 0
+	for p: Predator in predators:
+		if p.is_alive():
+			n += 1
+	if n == 0:
+		return
+	out.put_u8(NetCodec.R_PREDATOR)
+	out.put_u8(mini(n, NetCodec.MAX_PREDATORS_PER_HUNT))
+	var written: int = 0
+	for p: Predator in predators:
+		if not p.is_alive() or written >= NetCodec.MAX_PREDATORS_PER_HUNT:
+			continue
+		written += 1
+		out.put_u8(p.predator_id & MAX_U8)
+		out.put_u8(maxi(NetCodec.PREDATOR_KINDS.find(p.kind), 0))
+		NetCodec.put_xz(out, _rect, p.position.x, p.position.z)
+		out.put_u8(NetCodec.angle_to_u8(p.get_yaw()))
+		out.put_u8(maxi(NetCodec.PREDATOR_STATES.find(p.get_state()), 0))
+		out.put_u8(p.get_target_slot() & MAX_U8)
 
 
 # --- Events (host -> clients) --------------------------------------------------------------------
@@ -338,6 +374,25 @@ func queue_boss_health(pct: float) -> void:
 	_end(at)
 
 
+## Pantanal F3, EV_PREDATOR_DEATH: predator u8, kind u8, xz 2 x u16. Once per predator killed on the host.
+func queue_predator_death(predator_id: int, kind: StringName, at_position: Vector3) -> void:
+	var at: int = _begin(NetCodec.EV_PREDATOR_DEATH)
+	_events.put_u8(predator_id & MAX_U8)
+	_events.put_u8(maxi(NetCodec.PREDATOR_KINDS.find(kind), 0))
+	NetCodec.put_xz(_events, _rect, at_position.x, at_position.z)
+	_end(at)
+
+
+## Pantanal F3, EV_HUNTER_HELD: slot u8, kind u8, on u8. Sent for a REMOTE victim only (R1: its own machine
+## applies hold_damage_per_s and decides when it gets free) and it is also what makes the ally see and rescue.
+func queue_hunter_held(victim_slot: int, kind: StringName, on: bool) -> void:
+	var at: int = _begin(NetCodec.EV_HUNTER_HELD)
+	_events.put_u8(victim_slot & MAX_U8)
+	_events.put_u8(maxi(NetCodec.PREDATOR_KINDS.find(kind), 0))
+	_events.put_u8(1 if on else 0)
+	_end(at)
+
+
 func _put_horde_wave(out: StreamPeerBuffer, wave: int, wave_count: int, phase: StringName, countdown_s: float,
 		wave_total: int, killed_before: int) -> void:
 	var phase_index: int = maxi(NetCodec.HORDE_PHASES.find(phase), 0)
@@ -465,6 +520,56 @@ func apply_claim(from_slot: int, type: int, inp: StreamPeerBuffer, length: int) 
 			if length >= AMMO_CRATE_CLAIM_BYTES:
 				ammo_crate_claims += 1
 				_world.claim_ammo_crate(from_slot, inp.get_u8())
+		NetCodec.C_PREDATOR_HIT:
+			# C_PREDATOR_HIT: predator u8, zone u8, weapon u8, damage u16 (x0.1), dist u16 (x0.1 m). Same
+			# "favor the shooter" of a boar, with the same limits of the weapon (section 8.12).
+			if length >= PREDATOR_HIT_CLAIM_BYTES:
+				_apply_predator_hit(from_slot, inp)
+		NetCodec.C_GRAB_ESCAPE:
+			# C_GRAB_ESCAPE: predator u8. That client's hunter got free on its own machine (knife or struggle),
+			# which is where that call belongs (R1). The predator byte is a hint: the world releases whichever
+			# predator holds that slot.
+			if length >= GRAB_ESCAPE_CLAIM_BYTES:
+				grab_escape_claims += 1
+				_world.claim_grab_escape(from_slot, inp.get_u8())
+
+
+## C_PREDATOR_HIT of a client, judged like a boar claim: a live predator and that zone, damage and distance within
+## the weapon's limits, and the distance this machine measures (from the claimant's eyes to the zone) inside
+## net.hit_claim_tolerance_m. The record carries no origin, so the eye position the host has for that hunter is the
+## reference, which is what the snapshot of C_STATE keeps fresh. Passed: the same damage path as a local shot.
+func _apply_predator_hit(from_slot: int, inp: StreamPeerBuffer) -> void:
+	var predator_id: int = inp.get_u8()
+	var zone_index: int = inp.get_u8()
+	var weapon_index: int = inp.get_u8()
+	var damage: float = float(inp.get_u16()) / DAMAGE_WIRE_SCALE
+	var dist: float = float(inp.get_u16()) / DIST_WIRE_SCALE
+	var is_knife: bool = weapon_index == NetCodec.KNIFE_WEAPON_INDEX
+	var weapon_id: StringName = Ids.KNIFE if is_knife else (_weapon_ids[weapon_index] if weapon_index < _weapon_ids.size() else &"")
+	var def: Dictionary = _knife_def if is_knife else (Data.get_weapon(weapon_id) if weapon_id != &"" else {})
+	var zone: StringName = NetCodec.ZONES[zone_index] if zone_index < NetCodec.ZONES.size() else &""
+	var shooter: PlayerBase = _world.get_hunter(from_slot)
+	var hz: HitZone = _world.get_predator_hit_zone(predator_id, zone) if zone != &"" else null
+	if shooter == null or shooter.is_local() or def.is_empty() or hz == null \
+			or damage > float(def.get("damage", 0.0)) + DAMAGE_SLACK \
+			or dist > float(def.get("max_range_m", 0.0)) + DIST_SLACK_M:
+		predator_hits_rejected += 1
+		return
+	var at: Vector3 = hz.global_position
+	if absf(at.distance_to(shooter.get_eye_position()) - dist) > _tolerance_m:
+		predator_hits_rejected += 1
+		return
+	var hit: HitInfo = HitInfo.new()
+	hit.shot_id = NetCodec.make_shot_id(from_slot, 0)
+	hit.weapon_id = weapon_id
+	hit.damage = minf(damage, float(def.get("damage", damage)))
+	hit.origin = shooter.get_eye_position()
+	hit.position = at
+	hit.direction = (at - hit.origin).normalized()
+	hit.distance_m = dist
+	hit.shooter_slot = from_slot
+	hz.receive_hit(hit)   # same path as a local pellet: Predator._on_hit_received
+	predator_hits_accepted += 1
 
 
 func _apply_shot(from_slot: int, inp: StreamPeerBuffer, length: int) -> void:

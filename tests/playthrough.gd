@@ -82,6 +82,7 @@ func _run() -> void:
 	await _case("horde_h5_level2_counted_ammo_crate_and_victory", _scn_horde2_victory)
 	await _case("horde_h6_level2_reserve_falls_and_rises_on_the_crate", _scn_horde2_ammo_loop)
 	await _case("contract_after_horde_has_no_leftovers", _scn_contract_after_horde)
+	await _case("pantanal_contract_1_victory_with_a_caiman_in_the_corixo", _scn_pantanal_victory)
 	_t.call("cleanup_test_files")
 	if not _finished:
 		_finished = true
@@ -106,7 +107,8 @@ func _connect(sig: Signal, handler: Callable) -> void:
 	_conns.append([sig, handler])
 
 
-func _open(contract_index: int = 0, weapon_id: StringName = &"", mode: StringName = Ids.MODE_CONTRACT, horde_level: int = 1) -> bool:
+func _open(contract_index: int = 0, weapon_id: StringName = &"", mode: StringName = Ids.MODE_CONTRACT,
+		horde_level: int = 1, map_id: StringName = &"mato_grosso") -> bool:
 	_t.call("fresh_profile")
 	if weapon_id != &"":
 		Profile.add_money(50000)
@@ -137,7 +139,10 @@ func _open(contract_index: int = 0, weapon_id: StringName = &"", mode: StringNam
 	_connect(GameEvents.horde_boss_health_changed, func(pct: float) -> void: _boss_hp.append(pct))
 	_connect(GameEvents.boar_killed, func(k: KillInfo) -> void: _kills.append(k))
 	_connect(GameEvents.boar_hit, func(_id: int, _z: StringName, _d: float, _p: Vector3, _s: int) -> void: _hits += 1)
-	var req: HuntRequest = Profile.build_hunt_request(&"mato_grosso", contract_index)
+	# A map other than Mato Grosso goes through make_debug: a fresh profile has the Pantanal still locked and
+	# build_hunt_request would (rightly) refuse it (docs/plano_pantanal.md 5.3).
+	var req: HuntRequest = Profile.build_hunt_request(&"mato_grosso", contract_index) if map_id == &"mato_grosso" \
+		else HuntRequest.make_debug(map_id, contract_index)
 	if mode == Ids.MODE_HORDE:
 		req = HuntRequest.make_debug(&"mato_grosso", 0, Ids.MODE_HORDE, horde_level)   # all weapons, loadout ignored
 	req.rng_seed = SEED
@@ -1060,3 +1065,34 @@ func _scn_contract_after_horde() -> void:
 	for k: KillInfo in r.kills:
 		_t.call("eq", k.reward_money, Profile.kill_reward(k.type_id, k.weight_kg, k.killing_zone, k.one_shot, &"mato_grosso", 0), "premio do contrato, nao o da horda")
 	_t.call("eq", _horde_log.filter(func(e: Array) -> bool: return e[0] != "counts").size(), 0, "nenhum sinal de horda")
+
+
+## Pantanal, contract 1 (docs/plano_pantanal.md F3): still winnable with the bot, with one caiman in the corixo
+## and nobody dying of a hazard. The predator is alive from the start and must not end the hunt by itself.
+func _scn_pantanal_victory() -> void:
+	if not await _open(0, &"", Ids.MODE_CONTRACT, 1, &"pantanal"):
+		return
+	_t.call("eq", _hunt.get_map_id(), &"pantanal", "mapa da caçada")
+	var predators: PackedInt32Array = _hunt.get_predator_ids()
+	_t.call("eq", predators.size(), 1, "1 jacare no contrato 1 (ids=%s)" % str(predators))
+	var pl: PlayerBase = _hunt.get_player()
+	var bot: RefCounted = HuntBot.new()
+	bot.call("setup", self, _hunt)
+	var done: bool = await bot.call("kill_all", VICTORY_TIMEOUT_S)
+	await _sleep(2.0)
+	var total: int = _hunt.get_boars_total()
+	print("INFO pantanal: hunt_time=%.1f s, bot_shots=%d, killed=%d/%d, player_health=%.0f/%.0f, crop=%.1f%%, jacares=%d" % [
+		_hunt.get_elapsed_s(), int(bot.get("shots_fired")), _hunt.get_boars_killed(), total,
+		pl.get_health(), pl.get_max_health(), _hunt.get_crop_health_pct(), _hunt.get_predator_ids().size()])
+	_t.call("ok", done and _hunt.is_hunt_over(), "bot terminou a caçada do Pantanal (%d/%d)" % [
+		_hunt.get_boars_killed(), total])
+	_t.call("eq", _ended.size(), 1, "hunt_ended 1x")
+	if _ended.is_empty():
+		return
+	var r: HuntResult = _ended[0]
+	_t.call("eq", r.outcome, HuntResult.Outcome.VICTORY, "vitoria no Pantanal")
+	_t.call("eq", r.map_id, &"pantanal", "result.map_id")
+	_t.call("eq", r.kills.size(), total, "todos os javalis abatidos")
+	_t.call("ok", pl.is_alive(), "o cacador nao morreu de perigo nenhum (vida %.0f)" % pl.get_health())
+	_t.call("ok", not pl.is_held(), "ninguem termina preso")
+	_t.call("ok", r.contract_bonus > 0, "bonus do contrato pago")

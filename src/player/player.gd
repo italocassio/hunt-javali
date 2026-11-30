@@ -50,6 +50,10 @@ const STEP_FX_FREE_MULT: float = 1.5          # an effect is freed this many lif
 const SWAY_RATE_X_RAD_S: float = 1.7          # hazard aim sway: two incommensurate sines, so it never repeats visibly
 const SWAY_RATE_Y_RAD_S: float = 2.3
 const SWAY_FALLBACK_DEG: float = 0.5          # hazards.json "aim_sway_deg" (degrees of wobble per 1.0 of extra sway_mult)
+## Held by a predator (docs/plano_pantanal.md 4.3 and 7): the context line and, on touch, the label of the Tiro
+## button, which becomes the knife swing. Final PT-BR text.
+const HELD_HINT_TEXT: String = "Esfaqueie para se soltar!"
+const HELD_DAMAGE_PULSE_S: float = 1.0        # the hold damage lands once a second, like the other hazards (not at 60 Hz)
 
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera3D
@@ -146,6 +150,19 @@ var _hz_noise_m: float = 0.0
 var _hz_sway_mult: float = 1.0
 var _statuses: Dictionary = {}                # Ids.S_* -> bool; the only source of get_status
 var _step_fx_active: int = 0
+# Held by a predator (docs/plano_pantanal.md 4.3). Judged on THIS machine, whatever the role (R1): the predator
+# (host) or the EV_HUNTER_HELD of the replica (client) only says "you are held, by this kind, from there".
+var _held: bool = false
+var _held_by: Vector3 = Vector3.ZERO          # where the jaws are: the look cone points at it and the drag pulls there
+var _held_kind: StringName = &""
+var _held_damage_per_s: float = 0.0
+var _held_drag_mps: float = 0.0
+var _held_jaws_m: float = 0.0                 # the drag stops this close to the jaws (the predator's trigger_radius_m)
+var _held_bite: float = 0.0                   # lunge_damage: applied here, on the victim's machine, as the grab starts (R1)
+var _held_t: float = 0.0                      # seconds held: frees itself at grab.struggle_s
+var _held_knife: float = 0.0                  # knife damage dealt since the grab: frees at grab.knife_escape_damage
+var _held_pulse: float = 0.0
+var _held_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -414,6 +431,119 @@ func get_status(status: StringName) -> bool:
 	return bool(_statuses.get(status, false))
 
 
+## Numbers of the predator that is grabbing (pushed by the Predator on the host, or by the HuntReplica from the
+## kind byte of EV_HUNTER_HELD) right before set_held(true, ...). Package B hands package A the data, the same
+## way set_hazard_state does; grab.struggle_s and grab.knife_escape_damage are read here from hazards.json.
+func set_held_source(kind: StringName, damage_per_s: float, drag_speed_mps: float, jaws_m: float,
+		bite_damage: float = 0.0) -> void:
+	_held_kind = kind
+	_held_damage_per_s = maxf(damage_per_s, 0.0)
+	_held_drag_mps = maxf(drag_speed_mps, 0.0)
+	_held_jaws_m = maxf(jaws_m, 0.0)
+	_held_bite = maxf(bite_damage, 0.0)
+
+
+## Caught by a predator (docs/plano_pantanal.md 4.3): movement locked, look clamped to a cone of
+## grab.look_half_angle_deg around by_position, Ids.S_HELD on, hold_damage_per_s per second and a drag towards
+## the jaws. Calling it again while held only updates where the jaws are (the predator moves while it drags).
+## Three ways out, all decided here: the knife (grab.knife_escape_damage), struggling (grab.struggle_s) and the
+## predator letting go (an ally killed it) — the last one is this same method with held = false.
+func set_held(held: bool, by_position: Vector3) -> void:
+	if held and (not _alive or _downed):
+		return
+	if held:
+		_held_by = by_position
+		if _held:
+			return
+		_held = true
+		_held_t = 0.0
+		_held_knife = 0.0
+		_held_pulse = 0.0
+		_held_acc = 0.0
+		set_status(Ids.S_HELD, true)
+		_fire_buffer = 0.0
+		_reset_revive()
+		set_knife_equipped(true)   # R5: no new action — `fire` already swings whatever is in the hand
+		_clamp_held_look()
+		GameEvents.hunter_held.emit(slot, _held_kind)
+		GameEvents.hud_message_requested.emit(HELD_HINT_TEXT, _grab_value("struggle_s", 0.0))
+		# The bite that caught him is damage on the hunter, so it is applied here and nowhere else (R1). Last of
+		# all, because it may kill or down him, and both paths clear the grab.
+		if _held_bite > 0.0:
+			apply_damage(_held_bite, by_position)
+		return
+	if not _held:
+		return
+	_held = false
+	_flush_held_damage()
+	set_status(Ids.S_HELD, false)
+	set_knife_equipped(false)
+	GameEvents.hunter_freed.emit(slot, _held_kind)
+
+
+func is_held() -> bool:
+	return _held
+
+
+## Knife damage accumulated since the grab (tests and HUD).
+func get_held_knife_damage() -> float:
+	return _held_knife
+
+
+## Seconds held so far (tests): the hunter frees itself at grab.struggle_s.
+func get_held_s() -> float:
+	return _held_t
+
+
+func _grab_value(key: String, fallback: float) -> float:
+	return float((Data.get_hazards().get("grab", {}) as Dictionary).get(key, fallback))
+
+
+## One frame of the grab: the damage pulse, the struggle clock and the look cone tracking the jaws.
+func _update_held(delta: float) -> void:
+	if not _held:
+		return
+	_clamp_held_look()
+	_held_t += delta
+	_held_acc += _held_damage_per_s * delta
+	_held_pulse += delta
+	if _held_pulse >= HELD_DAMAGE_PULSE_S:
+		_held_pulse = 0.0
+		_flush_held_damage()
+	if _held and _held_t >= _grab_value("struggle_s", 0.0):
+		set_held(false, _held_by)   # struggled free
+
+
+func _flush_held_damage() -> void:
+	if _held_acc <= 0.0:
+		return
+	var amount: float = _held_acc
+	_held_acc = 0.0
+	apply_damage(amount, _held_by)
+
+
+## A knife swing while held counts towards grab.knife_escape_damage, whether or not the blade found a HitZone:
+## the hunter is stabbing what has him. The predator's own health is only touched by the hit the weapon resolves.
+func _note_held_knife_swing() -> void:
+	if not _held:
+		return
+	_held_knife += get_knife_damage()
+	if _held_knife >= _grab_value("knife_escape_damage", 0.0):
+		set_held(false, _held_by)
+
+
+## Yaw clamped to a cone of grab.look_half_angle_deg around the direction to the jaws.
+func _clamp_held_look() -> void:
+	if not _held or not is_inside_tree():
+		return
+	var to: Vector2 = Vector2(_held_by.x - global_position.x, _held_by.z - global_position.z)
+	if to.length_squared() < 0.0001:
+		return
+	var center: float = atan2(-to.x, -to.y)   # yaw that faces the jaws (forward = -Z, as on this node)
+	var half: float = deg_to_rad(_grab_value("look_half_angle_deg", 180.0))
+	rotation.y = center + clampf(angle_difference(center, rotation.y), -half, half)
+
+
 ## Stamina 0..1 (F2).
 func get_stamina_frac() -> float:
 	return _stamina / maxf(_stamina_value("max"), 0.001)
@@ -533,6 +663,8 @@ func set_knife_equipped(on: bool) -> bool:
 		return true
 	if is_knife_swinging():
 		return false
+	if _held and not on:
+		return false   # held by a predator: the knife cannot go back on the belt until he is free (4.3)
 	if on and not _can_equip_knife():
 		return false
 	return _knife.set_equipped(on)
@@ -911,6 +1043,7 @@ func _apply_look(rel_rad: Vector2) -> void:
 	var max_pitch: float = deg_to_rad(float(_cfg.get("max_pitch_deg", 85.0)))
 	_pitch = clampf(_pitch + dy * scale_factor, -max_pitch, max_pitch)
 	_holder.add_look(Vector2(rel_rad.x, -dy) * scale_factor)
+	_clamp_held_look()   # held by a predator: the look never leaves the cone around the jaws (4.3)
 
 
 ## Sensitivity shrinks in proportion to the zoom (tan(fov/2) ratio).
@@ -920,8 +1053,8 @@ func _sensitivity_scale() -> float:
 
 
 func _read_move() -> Vector2:
-	if _downed or _reviving:
-		return Vector2.ZERO
+	if _downed or _reviving or _held:
+		return Vector2.ZERO   # held by a predator: the only way out is the knife or struggling (4.3)
 	if _bot:
 		return _bot_move
 	if not _input_open() or not _alive:
@@ -931,7 +1064,7 @@ func _read_move() -> Vector2:
 
 
 func _want_aim() -> bool:
-	if not _alive or _reviving or is_knife_equipped():
+	if not _alive or _reviving or _held or is_knife_equipped():
 		return false   # the knife drops the aim as if the button had been released; it comes back when it goes away
 	if _bot:
 		return _bot_aim
@@ -958,6 +1091,7 @@ func _process(delta: float) -> void:
 		return
 	if _knife != null:
 		_knife.tick(delta)
+	_update_held(delta)
 	_pump_discrete_input(delta)
 	_update_revive(delta)
 	_update_ammo_crate()
@@ -1071,6 +1205,8 @@ func _items_busy() -> bool:
 ## The binoculars and the knife are exclusive (0.9.9): the binoculars never come up with the knife in the hand, and
 ## the knife never comes out with the binoculars up (_can_equip_knife). Every other item works with the knife out.
 func _item_allowed(item_id: StringName) -> bool:
+	if _held:
+		return false   # held by a predator: both hands are on the knife (4.3)
 	return not (is_knife_equipped() and item_id == Ids.I_BINOCULARS)
 
 
@@ -1169,6 +1305,8 @@ func _physics_process(delta: float) -> void:
 	speed *= _hz_speed_mult
 	var basis_yaw: Basis = global_transform.basis
 	var wish: Vector3 = (basis_yaw.x * move_in.x + (-basis_yaw.z) * move_in.y) * speed
+	if _held:
+		wish = _held_drag_wish()   # the predator drags: the hunter's own input is already zero (_read_move)
 	var h: Vector3 = Vector3(velocity.x - _knock.x, 0.0, velocity.z - _knock.z)
 	h = h.move_toward(wish, float(_cfg.get("acceleration_mps2", 30.0)) * delta)
 	_knock = _knock.lerp(Vector3.ZERO, 1.0 - exp(-KNOCKBACK_DECAY * delta))
@@ -1182,6 +1320,16 @@ func _physics_process(delta: float) -> void:
 	h = _apply_confine(delta, h)
 	_speed_h = Vector2(h.x, h.z).length()
 	_update_footsteps(delta)
+
+
+## Drag of a grab (4.3): towards the jaws at drag_speed_mps, stopping once they are reached. It goes through the
+## usual move_and_slide, so collision, gravity and slopes still apply (no teleporting the hunter).
+func _held_drag_wish() -> Vector3:
+	var to: Vector3 = Vector3(_held_by.x - global_position.x, 0.0, _held_by.z - global_position.z)
+	var distance: float = to.length()
+	if distance <= _held_jaws_m or distance < 0.0001 or _held_drag_mps <= 0.0:
+		return Vector3.ZERO
+	return to / distance * _held_drag_mps
 
 
 ## Horde level confinement (N2): after move_and_slide the feet are clamped into world.get_player_bounds() (this also
@@ -1312,11 +1460,12 @@ func _on_knife_swing_started(_duration_s: float) -> void:
 	if w != null:
 		w.cancel_reload()
 	_fire_buffer = 0.0
+	_note_held_knife_swing()   # held by a predator: the swing is also the way out (4.3)
 
 
 func _start_reload() -> void:
 	var w: Weapon = _weapon()
-	if w == null or not _alive or _reviving or _items_busy() or _switch_left > 0.0 or is_knife_equipped():
+	if w == null or not _alive or _reviving or _held or _items_busy() or _switch_left > 0.0 or is_knife_equipped():
 		return
 	w.start_reload()
 
@@ -1326,6 +1475,8 @@ func _start_reload() -> void:
 func _select_weapon(slot: int) -> void:
 	if slot < 0 or slot >= _weapons.size() or not _alive or _reviving or _items_busy() or is_knife_swinging():
 		return
+	if _held:
+		return   # held by a predator: the knife stays in the hand until he is free (4.3)
 	if is_knife_equipped() and not set_knife_equipped(false):
 		return
 	if slot == _slot:
@@ -1446,6 +1597,8 @@ func _bleed_out_s() -> float:
 func _go_down() -> void:
 	if not _alive:
 		return
+	if _held:
+		set_held(false, _held_by)   # a downed hunter is no longer held (the predator hears hunter_freed)
 	_alive = false
 	_downed = true
 	_down_t = 0.0
@@ -1579,6 +1732,8 @@ func _reset_revive() -> void:
 func _die() -> void:
 	if _death_t >= 0.0:
 		return
+	if _held:
+		set_held(false, _held_by)   # a dead hunter is no longer held: the predator hears hunter_freed and lets go
 	var was_downed: bool = _downed
 	_alive = false
 	_downed = false
@@ -1637,6 +1792,8 @@ func _update_death(delta: float) -> void:
 
 func _on_hunt_ended(_result: HuntResult) -> void:
 	_hunt_over = true   # a downed hunter stops bleeding out: no death after the result
+	if _held:
+		set_held(false, _held_by)
 	_cancel_item_use()
 	set_input_enabled(false)
 	_aim_active = false

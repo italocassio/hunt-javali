@@ -3,6 +3,31 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.16 — 29/11/2026
+
+**O corixo ganhou dono: o jacaré.** Agora o Pantanal tem um bicho que caça você. Quem entra na água funda
+para buscar o javali é perseguido, mordido e **preso** — e sair dali é com a faca.
+
+- **Ele avisa antes de doer.** De longe você ouve o sibilo e vê a marola: dois olhos amarelos e a crista do
+  dorso cortando a água. Quando decide atacar, ele sobe à superfície por quase um segundo antes do bote.
+  Quem prestar atenção tem tempo de sair.
+- **Preso, você não anda e o olhar fica num cone estreito**, perdendo vida por segundo enquanto ele te
+  arrasta para o fundo. São três saídas: **esfaquear** (a faca já vem na mão; a de nível 1 solta em dois
+  golpes, a de nível 4 em um só), **se debater** por seis segundos, ou **um companheiro matar o jacaré**.
+- **A margem é segura, e isso é promessa.** O jacaré nunca passa de dois metros da água. Se você subir o
+  barranco, ele recua.
+- **Nenhum jacaré mata de vida cheia.** O encontro inteiro custa no máximo 65 de vida, mesmo para quem só
+  se debate. Ferido, porém, a faca deixa de ser opção e vira obrigação.
+- **O drone batedor agora marca o jacaré** no minimapa, junto com os javalis. Sem o drone, ele não aparece:
+  você só descobre pelo olho e pelo ouvido.
+- **No celular, nenhum botão novo:** preso, o botão de tiro vira o golpe de faca, com o aviso
+  "Esfaqueie para se soltar!".
+- **No cooperativo os dois se salvam.** O jacaré é replicado para o parceiro, que vê quando você é preso e
+  pode matá-lo para te soltar — e isso funciona tanto do anfitrião quanto do convidado.
+- Nos bastidores: três sons gravados novos (sibilo, bocada e morte), o jacaré em 566 triângulos, e o
+  protocolo de rede subiu para a versão 2. Versões diferentes já não entravam na mesma sala, e continuam
+  não entrando.
+
 ## 0.9.15 — 29/11/2026
 
 **Agora todo som do jogo é gravação.** Os últimos onze ids que ainda tocavam síntese feita em código

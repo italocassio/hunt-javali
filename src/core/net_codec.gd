@@ -2,7 +2,7 @@ class_name NetCodec
 extends RefCounted
 ## Wire constants and quantization shared by packages A, B and N. See docs/multiplayer.md section 4.
 
-const PROTOCOL_VERSION: int = 1
+const PROTOCOL_VERSION: int = 2   ## 2 since 0.9.16 (F3 of docs/plano_pantanal.md): R_PREDATOR / EV_HUNTER_HELD / C_GRAB_ESCAPE on the wire
 const LANE_STATE: int = 0
 const LANE_EVENT: int = 1
 const FRAME_HEADER_BYTES: int = 5      # lane u8, seq u16, ack u16
@@ -48,6 +48,11 @@ const C_DOG_CMD: int = 0x44
 const C_REVIVE: int = 0x45             ## Horde level 2: target_slot u8
 const C_AMMO_CRATE: int = 0x46         ## Horde level 2: crate u8
 const C_GRAB_ESCAPE: int = 0x47        ## Pantanal: the client freed itself from a predator — predator u8
+## Pantanal: the client's weapon hit a predator. C_SHOT carries boar ids only, so a predator needs its own
+## claim, or no client could ever kill one (acceptance criterion 5 of docs/plano_pantanal.md: the ally kills
+## the caiman and frees whoever it holds). Validated like a C_SHOT hit: alive, damage <= weapon damage,
+## dist <= weapon range, and the host's own distance within net.hit_claim_tolerance_m.
+const C_PREDATOR_HIT: int = 0x48       ## predator u8, zone u8, weapon u8, damage u16 (x0.1), dist u16 (x0.1 m)
 const KNIFE_WEAPON_INDEX: int = 254    ## C_SHOT weapon byte of a knife swing (data/weapons.json never reaches 254 entries)
 
 # Hunter state flags

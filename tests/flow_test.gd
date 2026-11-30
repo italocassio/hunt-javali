@@ -165,6 +165,7 @@ func _run() -> void:
 	await _case("horde2_menu_to_hunt", _step_horde2_hunt)
 	await _case("horde2_result_and_shop", _step_horde2_result)
 	await _case("horde2_shop_back_to_menu", _step_horde_back_to_menu)
+	await _case("pantanal_grab_and_knife_escape", _step_pantanal_grab)
 	_t.call("cleanup_test_files")
 	if not _finished:
 		_finished = true
@@ -1016,3 +1017,69 @@ func _step_horde2_result() -> void:
 		_t.call("ok", cont.is_visible_in_tree(), "%ContinueButton visivel")
 	if _press("ContinueButton"):
 		await _wait_scene(ScenePaths.SHOP)
+
+
+## Pantanal F3 (docs/plano_pantanal.md 4.3 and 7): loads the Pantanal, wades into the corixo, is caught by the
+## caiman and frees itself with the knife — all through the real hunt, with the real predator and Player.
+func _step_pantanal_grab() -> void:
+	_started_signals = 0
+	_ended.clear()
+	var req: HuntRequest = HuntRequest.make_debug(&"pantanal", 0)
+	req.rng_seed = 31416
+	req.quality = Ids.Q_LOW
+	Router.start_hunt(req)
+	if not await _wait_scene(ScenePaths.HUNT, 30.0):
+		return
+	var hunt: HuntController = _scene() as HuntController
+	if hunt == null:
+		_t.call("fail", "cena HUNT nao e HuntController")
+		return
+	var t0: int = Time.get_ticks_msec()
+	while not hunt.is_world_ready() and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	_t.call("ok", hunt.is_world_ready(), "mundo do Pantanal pronto")
+	_t.call("eq", hunt.get_map_id(), &"pantanal", "map_id da caçada")
+	var ids: PackedInt32Array = hunt.get_predator_ids()
+	_t.call("eq", ids.size(), 1, "o contrato 1 do Pantanal tem 1 jacare (ids=%s)" % str(ids))
+	if ids.is_empty():
+		hunt.debug_force_end(HuntResult.Outcome.ABANDONED)
+		await _wait_scene(ScenePaths.RESULT, 30.0)
+		return
+	var id: int = ids[0]
+	_t.call("eq", hunt.get_predator_kind(id), Ids.H_CAIMAN, "tipo do predador")
+	_t.call("eq", hunt.get_predator_state(id), Ids.PS_SUBMERGED, "comeca submerso")
+	var player: PlayerBase = hunt.get_player()
+	_t.call("ok", player != null and player.is_alive(), "cacador vivo")
+	var at: Vector3 = hunt.get_predator_position(id)
+	var health0: float = player.get_health()
+	var warnings: Array[StringName] = []
+	var warn_handler: Callable = func(kind: StringName, _p: Vector3) -> void: warnings.append(kind)
+	GameEvents.hazard_warning.connect(warn_handler)
+	player.bot_set_enabled(true)
+	player.bot_teleport(Vector3(at.x, hunt.get_height(at.x, at.z) + 0.1, at.z))
+	var guard: int = 60 * 60
+	while not player.is_held() and guard > 0 and not hunt.is_hunt_over():
+		guard -= 1
+		await get_tree().process_frame
+	_t.call("ok", player.is_held(), "entrou na agua e foi preso pelo jacare")
+	_t.call("ok", player.get_status(Ids.S_HELD), "status 'preso' ligado no HUD")
+	_t.call("ok", warnings.has(Ids.H_CAIMAN), "hazard_warning do jacare veio antes (avisos: %s)" % str(warnings))
+	_t.call("ok", player.is_knife_equipped(), "preso: a faca ja esta na mao (nenhuma acao nova)")
+	var swings: int = 0
+	guard = 60 * 20
+	while player.is_held() and swings < 6 and guard > 0:
+		guard -= 1
+		if player.get_knife_cooldown_frac() <= 0.0 and player.bot_knife():
+			swings += 1
+		await get_tree().process_frame
+	_t.call("ok", not player.is_held(), "soltou-se com a faca (%d golpes)" % swings)
+	_t.call("eq", swings, 2, "faca nivel 1: dois golpes")
+	_t.call("ok", not player.get_status(Ids.S_HELD), "status 'preso' desligado")
+	var lost: float = health0 - player.get_health()
+	_t.call("ok", lost > 0.0 and lost <= 65.0, "o encontro custou %.1f de vida (teto 65)" % lost)
+	_t.call("ok", player.is_alive(), "nenhum perigo mata de vida cheia")
+	GameEvents.hazard_warning.disconnect(warn_handler)
+	_ended.clear()
+	hunt.debug_force_end(HuntResult.Outcome.ABANDONED)
+	await _wait_scene(ScenePaths.RESULT, 30.0)
+	_t.call("eq", _ended.size(), 1, "hunt_ended 1x")

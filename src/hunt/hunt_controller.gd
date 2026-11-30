@@ -697,8 +697,12 @@ func _create_hazards(contract: Dictionary) -> void:
 	_hazards = HazardManager.new()
 	_hazards.name = "Hazards"
 	add_child(_hazards)
+	_hazards.predator_died.connect(_on_predator_died)
+	_hazards.hunter_held_changed.connect(_on_hunter_held_changed)
 	# The seed comes from the hunt's seed without consuming the stream: the boars of a hunt keep their sequence.
-	_hazards.setup(self, _map, _player, contract, int(rng.seed) ^ HAZARD_SEED_SALT)
+	# Predators run on this machine offline and on the host; a client builds puppets from the replica instead.
+	_hazards.setup(self, _map, _player, contract, int(rng.seed) ^ HAZARD_SEED_SALT,
+		_net_role != Net.Role.CLIENT)
 
 
 func _create_player() -> PlayerBase:
@@ -1619,6 +1623,60 @@ func get_hazard_spots(kind: StringName) -> PackedVector3Array:
 	return _map.get_hazard_spots(kind) if _map != null else PackedVector3Array()
 
 
+# --- Predators (pantanal F3). The HazardManager answers offline and on the host, the replica on a client. ---
+
+func get_predator_ids() -> PackedInt32Array:
+	if _replica != null:
+		return _replica.get_predator_ids()
+	return _hazards.get_predator_ids() if _hazards != null else PackedInt32Array()
+
+
+func get_predator_position(predator_id: int) -> Vector3:
+	if _replica != null:
+		return _replica.get_predator_position(predator_id)
+	return _hazards.get_predator_position(predator_id) if _hazards != null else Vector3.INF
+
+
+func get_predator_kind(predator_id: int) -> StringName:
+	if _replica != null:
+		return _replica.get_predator_kind(predator_id)
+	return _hazards.get_predator_kind(predator_id) if _hazards != null else &""
+
+
+func get_predator_state(predator_id: int) -> StringName:
+	if _replica != null:
+		return _replica.get_predator_state(predator_id)
+	return _hazards.get_predator_state(predator_id) if _hazards != null else &""
+
+
+## Host: a predator died. reward_money is 0 by design (docs/plano_pantanal.md 5.1): killing it buys safety, not money.
+func _on_predator_died(p: Predator) -> void:
+	if _host_sync != null:
+		_host_sync.queue_predator_death(p.predator_id, p.kind, p.global_position)
+
+
+## Host: a predator grabbed or let go of a REMOTE hunter. Its own machine applies the damage and decides the
+## escape (R1); this is only the news on the wire, and what lets the ally see it.
+func _on_hunter_held_changed(victim_slot: int, kind: StringName, on: bool) -> void:
+	if _host_sync != null:
+		_host_sync.queue_hunter_held(victim_slot, kind, on)
+
+
+## C_GRAB_ESCAPE from a client: its hunter got free, so the predator holding that slot lets go and retreats.
+func claim_grab_escape(from_slot: int, predator_id: int) -> void:
+	if _hazards != null:
+		_hazards.release_grab(from_slot, predator_id)
+
+
+## Host: the HitZone of that LIVE predator, so a client's C_PREDATOR_HIT lands on the same box a local shot would
+## (HuntHostSync validates the claim first). null = no such predator, it is dead, or no such zone.
+func get_predator_hit_zone(predator_id: int, zone: StringName) -> HitZone:
+	if _hazards == null:
+		return null
+	var p: Predator = _hazards.get_predator(predator_id)
+	return p.get_hit_zone(zone) if p != null and p.is_alive() else null
+
+
 func get_crop_rects() -> Array[Rect2]:
 	if crop == null:
 		return []
@@ -1824,6 +1882,10 @@ func net_write_snapshot(out: StreamPeerBuffer) -> void:
 		_host_sync.write_dogs(out)
 	else:
 		out.put_u8(0)           # n_dogs
+	# Predator section (pantanal F3): written only when this hunt has predators, so every other mode keeps the
+	# frame it had. It is self-describing (it starts with NetCodec.R_PREDATOR), so nothing is written otherwise.
+	if _host_sync != null and _hazards != null:
+		_host_sync.write_predators(out, _hazards.get_predators())
 
 
 ## Client: moves the remote hunters, the boar puppets and the dog puppets.
@@ -1870,6 +1932,9 @@ func net_apply_snapshot(inp: StreamPeerBuffer) -> void:
 		if _replica != null:
 			_replica.apply_snapshot_dogs(inp, _net_t_ms)
 		inp.seek(mini(dogs_at + 1 + n_dogs * SNAPSHOT_DOG_BYTES, inp.get_size()))
+	# Predator section (pantanal F3), last and optional: present only when it starts with NetCodec.R_PREDATOR.
+	if _replica != null and inp.get_available_bytes() >= 2:
+		_replica.apply_snapshot_predators(inp, _net_t_ms)
 
 
 ## Session clock of the host (ms since the hunt was released): t_ms of H_SNAPSHOT and of EV_FULL_SYNC.

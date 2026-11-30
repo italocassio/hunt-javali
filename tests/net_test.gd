@@ -28,6 +28,10 @@ extends Node
 ##                     client sees the level in its lobby (L_LOBBY) and both HuntRequests come out horde_level 2
 ##   horde             net_hunt_e2e --scenario=horde (docs/horda.md 14): 8 waves with two players over the relay -> VICTORY
 ##                     on both, result.mode == horde on both, kills add up to the planned total
+##   predator          net_predator_test (pantanal F3, docs/plano_pantanal.md): host and client hunt in ONE child process
+##                     (no relay, no Bun) over the real record byte paths: the predator replicated on the client
+##                     (R_PREDATOR in the snapshot), the ally seeing EV_HUNTER_HELD, the client escaping with the knife
+##                     and C_GRAB_ESCAPE, and the 65 damage ceiling of the encounter
 ##   knife             tests/net_knife_e2e (F4, docs/plano_faca_mochila_folego.md 2.8): the "victory" scenario with a client that
 ##                     kills ONLY with the level 4 knife (C_SHOT weapon byte 254): VICTORY on both, same killers, scoreboard,
 ##                     money and crop, the client's magazine untouched, every claim accepted by the host
@@ -44,6 +48,7 @@ const ChildRunner := preload("res://tests/lib/child_runner.gd")
 
 const E2E_SCENE: String = "res://src/net/debug/net_e2e.tscn"
 const KNIFE_SCENE: String = "res://tests/net_knife_e2e.tscn"
+const PREDATOR_SCENE: String = "res://src/hunt/debug/net_predator_test.tscn"
 const HUNT_SCENE: String = "res://src/hunt/debug/net_hunt_e2e.tscn"
 const ONLY_ARG: String = "--only="
 const WATCHDOG_SLACK_S: float = 30.0
@@ -72,6 +77,13 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "horde", "group": "hunt", "scene": HUNT_SCENE, "args": ["--scenario=horde"], "limit_s": 400.0},
 	# F4 (2026-11-23): about 70 s measured; the limit is 2x like the others.
 	{"name": "knife", "group": "hunt", "scene": KNIFE_SCENE, "args": ["--scenario=victory"], "limit_s": 150.0},
+	# Pantanal F3 (docs/plano_pantanal.md): the three checks the owner asked for by name — the predator replicated
+	# on the client (R_PREDATOR), the ally getting EV_HUNTER_HELD and the client escaping with C_GRAB_ESCAPE.
+	# It is the only scenario here that does NOT use the relay: the two hunts live in one child process and talk
+	# through the same record byte paths (no socket, no room server), so it also runs without Bun.
+	{"name": "predator", "group": "hunt", "scene": PREDATOR_SCENE, "args": [], "limit_s": 200.0, "needs_bun": false,
+		"must_pass": ["client_got_the_predator", "ev_hunter_held_crossed", "ally_sees_the_grab",
+			"c_grab_escape_crossed", "host_applied_the_claim", "encounter_under_the_65_ceiling"]},
 ]
 
 var _totals: Dictionary = {}
@@ -155,13 +167,21 @@ func _run() -> void:
 	_watchdog_s = total_limit
 	var bun: String = ChildRunner.find_bun()
 	if bun == "":
+		# Without Bun only the scenarios that need the room server are skipped; "needs_bun": false still runs
+		# (pantanal F3: the predator scenario is two hunts in ONE process, over the same record byte paths).
+		var runnable: Array[Dictionary] = []
 		for s: Dictionary in list:
-			TestCase.report("SKIP", "net_test::%s" % s["name"],
-				["Bun nao encontrado (PATH, $BUN, ~/.bun/bin ou -- --bun=<caminho>): cenario de rede NAO executado"], _totals)
-		_finished = true
-		_quit()
-		return
-	print("net_test: Bun em %s; %d cenario(s), watchdog %d s" % [bun, list.size(), int(_watchdog_s)])
+			if bool(s.get("needs_bun", true)):
+				TestCase.report("SKIP", "net_test::%s" % s["name"],
+					["Bun nao encontrado (PATH, $BUN, ~/.bun/bin ou -- --bun=<caminho>): cenario de rede NAO executado"], _totals)
+			else:
+				runnable.append(s)
+		list = runnable
+		if list.is_empty():
+			_finished = true
+			_quit()
+			return
+	print("net_test: Bun em %s; %d cenario(s), watchdog %d s" % [bun if bun != "" else "(ausente)", list.size(), int(_watchdog_s)])
 	for s: Dictionary in list:
 		if _finished:
 			return
@@ -174,13 +194,21 @@ func _run() -> void:
 
 func _run_scenario(scenario: Dictionary, bun: String) -> void:
 	var label: String = "net_test::%s" % scenario["name"]
-	var user_args: Array = [ChildRunner.BUN_ARG + bun]
+	var user_args: Array = []
+	if bun != "":
+		user_args.append(ChildRunner.BUN_ARG + bun)
 	user_args.append_array(scenario["args"])
 	var r: Dictionary = await _runner.run(scenario["scene"], str(scenario["name"]), [], user_args,
 		float(scenario["limit_s"]), _abort_requested)
 	if bool(r["aborted"]):
 		return
-	var detail: Array = ChildRunner.problems(r, "NET_E2E / NET_HUNT_E2E checks=")
+	var detail: Array = ChildRunner.problems(r, "NET_E2E / NET_HUNT_E2E checks= / RESULT: N passed")
+	# "must_pass": a scenario that silently dropped one of its named checks is a FAIL, not a green summary line.
+	if detail.is_empty() and scenario.has("must_pass"):
+		var log_text: String = FileAccess.get_file_as_string(str(r["log_path"])) if FileAccess.file_exists(str(r["log_path"])) else ""
+		for check_name: String in scenario["must_pass"]:
+			if not log_text.contains("PASS %s" % check_name):
+				detail.append("o filho nao imprimiu 'PASS %s' (a verificacao sumiu ou falhou); log %s" % [check_name, r["log_path"]])
 	if detail.is_empty():
 		TestCase.report("PASS", "%s (%d verificacoes, %.1f s)" % [label, int(r["checks"]), float(r["secs"])], [], _totals)
 	else:

@@ -3777,10 +3777,11 @@ const R_PREDATOR: int = 0x31        ## no H_SNAPSHOT: id u8, kind u8, x u16, z u
 const EV_PREDATOR_DEATH: int = 0x32 ## predator u8, kind u8, x u16, z u16
 const EV_HUNTER_HELD: int = 0x33    ## slot u8, kind u8, on u8
 const C_GRAB_ESCAPE: int = 0x47     ## cliente se soltou — predator u8
+const C_PREDATOR_HIT: int = 0x48    ## predator u8, zone u8, weapon u8, damage u16 (x0.1), dist u16 (x0.1 m)
 const PREDATOR_KINDS: Array[StringName] = [&"caiman", &"anaconda"]
 const PREDATOR_STATES: Array[StringName] = [&"submerged", &"basking", &"stalk", &"lunge", &"hold", &"retreat"]
 const MAX_PREDATORS_PER_HUNT: int = 4
-# PROTOCOL_VERSION continua 1 na F0 e vai a 2 na F3, quando o primeiro registro destes entra no fio.
+# PROTOCOL_VERSION é 2 desde a F3 (0.9.16), quando o primeiro destes registros entrou no fio.
 
 # scene_paths.gd
 const FAUNA_DIR: String = "res://assets/models/fauna/"
@@ -4749,7 +4750,7 @@ class_name NetCodec
 extends RefCounted
 ## Wire constants and quantization shared by packages A, B and N. See docs/multiplayer.md section 4.
 
-const PROTOCOL_VERSION: int = 1
+const PROTOCOL_VERSION: int = 2
 const LANE_STATE: int = 0
 const LANE_EVENT: int = 1
 const FRAME_HEADER_BYTES: int = 5      # lane u8, seq u16, ack u16

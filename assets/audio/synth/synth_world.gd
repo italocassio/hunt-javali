@@ -7,7 +7,9 @@ extends RefCounted
 const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", &"amb_wind_loop", &"horde_wave_start", &"horde_wave_clear",
 	&"ammo_pickup", &"revive_done", &"boar_boss_roar",
 	# pantanal 1.0 (F2): the hazard sounds have recorded files (like every id); they stay lazy so a missing file never runs the whole startup group
-	&"wasp_swarm", &"water_splash", &"mud_step", &"sting_hit"]
+	&"wasp_swarm", &"water_splash", &"mud_step", &"sting_hit",
+	# pantanal 1.0 (F3): the caiman, same rule
+	&"caiman_hiss", &"caiman_bite", &"caiman_death"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",
 	&"ui_error", &"ui_coin"]
@@ -37,6 +39,9 @@ static func build_lazy(id: StringName) -> AudioStreamWAV:
 		&"water_splash": return _water_splash()
 		&"mud_step": return _mud_step()
 		&"sting_hit": return _sting_hit()
+		&"caiman_hiss": return _caiman_hiss()
+		&"caiman_bite": return _caiman_bite()
+		&"caiman_death": return _caiman_death()
 	return null
 
 
@@ -256,3 +261,36 @@ static func _wasp_swarm() -> AudioStreamWAV:
 	SynthDsp.noise(b, 0.0, total, 0.12, 100.0, 0.7, 0.5, 0.02, 27.0, 0.8)
 	SynthDsp.drive(b, 1.5)
 	return SynthDsp.to_stream(SynthDsp.make_loop(b, 0.3), 0.55, true)
+
+
+## Caiman hiss, ~1.1 s: forced airy breath swelling and fading (band noise) over a low throaty rattle, a jaw click at the end.
+static func _caiman_hiss() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(1.15)
+	SynthDsp.noise(b, 0.0, 1.0, 0.55, 0.45, 0.85, 0.45, 0.25)
+	SynthDsp.noise(b, 0.0, 1.0, 0.25, 0.5, 0.2, 0.0, 0.2, 28.0, 0.8)
+	SynthDsp.tone(b, 0.05, 0.9, 85.0, 70.0, 0.18, 0.5, SynthDsp.SHAPE_SAW, 0.2, 24.0, 0.7, 5.0, 0.04)
+	SynthDsp.noise(b, 1.04, 0.03, 0.5, 0.008, 0.9, 0.5, 0.0005)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Caiman bite, ~0.6 s: splash burst, a hard double clack of teeth and a short gulp.
+static func _caiman_bite() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.65)
+	SynthDsp.noise(b, 0.0, 0.3, 0.6, 0.1, 0.4, 0.05, 0.003)
+	SynthDsp.tone(b, 0.0, 0.14, 140.0, 70.0, 0.55, 0.05, SynthDsp.SHAPE_SINE, 0.002)
+	SynthDsp.noise(b, 0.14, 0.035, 0.9, 0.01, 0.95, 0.6, 0.0005)
+	SynthDsp.tone(b, 0.14, 0.05, 1900.0, 900.0, 0.35, 0.015, SynthDsp.SHAPE_TRI, 0.0005)
+	SynthDsp.noise(b, 0.2, 0.03, 0.6, 0.008, 0.9, 0.6, 0.0005)
+	SynthDsp.tone(b, 0.34, 0.15, 160.0, 90.0, 0.3, 0.06, SynthDsp.SHAPE_SINE, 0.02)
+	return SynthDsp.to_stream(b, 0.8)
+
+
+## Caiman death, ~1.8 s: a weak falling throat exhale, a slow wet rattle, a last body splash.
+static func _caiman_death() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(1.9)
+	SynthDsp.tone(b, 0.0, 0.9, 95.0, 45.0, 0.45, 0.4, SynthDsp.SHAPE_SAW, 0.05, 0.0, 0.0, 6.0, 0.05)
+	SynthDsp.noise(b, 0.0, 0.8, 0.3, 0.35, 0.45, 0.05, 0.08)
+	SynthDsp.noise(b, 0.7, 0.6, 0.18, 0.25, 0.25, 0.0, 0.1, 14.0, 0.8)
+	SynthDsp.noise(b, 1.3, 0.45, 0.55, 0.15, 0.4, 0.05, 0.004)
+	SynthDsp.tone(b, 1.3, 0.2, 130.0, 60.0, 0.5, 0.07, SynthDsp.SHAPE_SINE, 0.003)
+	return SynthDsp.to_stream(b, 0.75)

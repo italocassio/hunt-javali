@@ -15,11 +15,13 @@
     {"id": "caiman", "name": "Jacaré", "health": 220.0, "notice_s": 2.0, "notice_depth_m": 0.5,
      "trigger_radius_m": 1.6, "single_use": false,
      "stalk_speed_mps": 2.5, "lunge_speed_mps": 7.0, "lunge_telegraph_s": 0.9, "lunge_damage": 15.0,
+     "turn_speed_deg_s": 180.0,
      "hold_damage_per_s": 8.0, "drag_speed_mps": 1.2, "retreat_s": 6.0, "shore_margin_m": 2.0,
      "warn_radius_m": 25.0, "reward_money": 0},
     {"id": "anaconda", "name": "Sucuri", "health": 120.0, "notice_s": 0.4, "notice_depth_m": 0.0,
      "trigger_radius_m": 1.8, "single_use": true,
      "stalk_speed_mps": 0.0, "lunge_speed_mps": 0.0, "lunge_telegraph_s": 0.5, "lunge_damage": 0.0,
+     "turn_speed_deg_s": 90.0,
      "hold_damage_per_s": 6.0, "drag_speed_mps": 0.6, "retreat_s": 999.0, "shore_margin_m": 6.0,
      "warn_radius_m": 6.0, "reward_money": 0}
   ]

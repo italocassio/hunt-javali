@@ -657,7 +657,7 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"angle_to_u8(rad: float) -> int", "u8_to_angle(q: int) -> float",
 			"angle_to_u16(rad: float) -> int", "u16_to_angle(q: int) -> float",
 			"seq_newer(a: int, b: int) -> bool"],
-		"consts": {"PROTOCOL_VERSION": 1, "LANE_STATE": 0, "LANE_EVENT": 1, "FRAME_HEADER_BYTES": 5,
+		"consts": {"PROTOCOL_VERSION": 2, "LANE_STATE": 0, "LANE_EVENT": 1, "FRAME_HEADER_BYTES": 5,
 			"RECORD_HEADER_BYTES": 3, "HUNTER_STATE_BYTES": 14, "NO_SLOT": 255,
 			"L_READY": 0x10, "L_LOBBY": 0x11, "L_START": 0x12, "L_LOADED": 0x13, "L_GO": 0x14, "L_NEED_RELAY": 0x15,
 			"H_SNAPSHOT": 0x20, "EV_BOAR_SPAWN": 0x21, "EV_BOAR_HIT": 0x22, "EV_BOAR_ATTACK": 0x23,
@@ -672,7 +672,7 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"HF_CROUCH": 1, "HF_AIM": 2, "HF_SPRINT": 4, "HF_ALIVE": 8, "HF_RELOAD": 16, "HF_UNARMED": 32, "HF_AWAY": 64,
 			"HF_DOWNED": 128,
 			# docs/plano_pantanal.md section 3.1 (hazards; PROTOCOL_VERSION goes to 2 in F3, with the first record on the wire)
-			"R_PREDATOR": 0x31, "EV_PREDATOR_DEATH": 0x32, "EV_HUNTER_HELD": 0x33, "C_GRAB_ESCAPE": 0x47,
+			"R_PREDATOR": 0x31, "EV_PREDATOR_DEATH": 0x32, "EV_HUNTER_HELD": 0x33, "C_GRAB_ESCAPE": 0x47, "C_PREDATOR_HIT": 0x48,
 			"MAX_PREDATORS_PER_HUNT": 4}},
 	{"name": "NetPeerInfo", "path": "res://src/core/net_peer_info.gd", "base": "RefCounted",
 		"props": ["slot", "display_name", "is_host", "ready", "loaded", "weapon_id", "dog_id", "path"]},

@@ -49,6 +49,10 @@ const PAUSE_ACTION: StringName = &"pause"
 ## knife in the hand (highlighted while it is there, 0.9.9) or back on the belt; the Fire button then swings it.
 const KNIFE_ACTION: StringName = &"knife"
 const FIRE_ACTION: StringName = &"fire"
+const FIRE_LEFT_ACTION: StringName = &"fire_left"
+## Held by a predator (docs/plano_pantanal.md section 7): no new button, the Tiro button becomes the knife swing
+## (the Player keeps the knife in the hand while held) and says so. Text from Player.HELD_HINT_TEXT.
+const HELD_LABEL: String = Player.HELD_HINT_TEXT
 const AIM_ACTION: StringName = &"aim"
 const FLASH_HZ: float = 2.0
 const DIM_ALPHA: float = 0.35
@@ -149,6 +153,7 @@ var _action_labels: bool = false      # onboarding: every action button shows it
 var _revive_on: bool = false          # a downed ally is in reach: the interact button exists ("Levantar")
 var _crate_on: bool = false           # an ammo crate is in reach (no revive target): the interact button exists ("Pegar")
 var _downed: bool = false             # the local hunter is down: only pause and the look drag are left
+var _held: bool = false               # the local hunter is held by a predator: the Tiro button is the knife swing
 var _block: Dictionary = {}           # get_bottom_block()
 var _card_rects: Array[Rect2] = []    # weapon cards (virtual px), set by the Hud
 var _card_actions: Array[StringName] = []   # action pressed by a tap on each card (&"" = the weapon in hand)
@@ -379,6 +384,11 @@ func _rebuild_buttons() -> void:
 			var crate_def: Dictionary = def.duplicate()
 			crate_def["label"] = INTERACT_LABEL_CRATE
 			_defs.append(crate_def)
+			continue
+		if _held and (button_id == FIRE_ACTION or button_id == FIRE_LEFT_ACTION):
+			var held_def: Dictionary = def.duplicate()
+			held_def["label"] = HELD_LABEL
+			_defs.append(held_def)
 			continue
 		_defs.append(def)
 	if _items != null and not _downed:
@@ -616,17 +626,20 @@ func _process(_delta: float) -> void:
 
 
 ## The interact button follows get_revive_target_slot(), get_ammo_crate_target() and the fall of the local hunter (all
-## read from the player). A revive target wins over a crate.
+## read from the player). A revive target wins over a crate. It also follows is_held(), which relabels the Tiro button
+## ("Esfaqueie para se soltar!", docs/plano_pantanal.md section 7).
 func _sync_revive_state() -> void:
 	if _player == null:
 		return
 	var downed: bool = _player.is_downed()
 	var target: bool = not downed and _player.get_revive_target_slot() >= 0
 	var crate: bool = not downed and not target and _player.get_ammo_crate_target() >= 0
-	if downed == _downed and target == _revive_on and crate == _crate_on:
+	var held: bool = _player.is_held()
+	if downed == _downed and target == _revive_on and crate == _crate_on and held == _held:
 		return
 	var went_down: bool = downed and not _downed
 	_downed = downed
+	_held = held
 	_revive_on = target
 	_crate_on = crate
 	if went_down:

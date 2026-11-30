@@ -122,6 +122,21 @@ func get_hazard_spots(kind: StringName) -> PackedVector3Array:
 	return out
 
 
+## Predator spawn markers under PredatorSpawns (pantanal 1.0, docs/arquitetura.md section 8.5), as XZ with the Y of
+## the marker. Each one is meant to fall inside a WaterBody; the HazardManager drops the ones that do not. Empty on
+## a map without the node (Mato Grosso).
+func get_predator_spawns() -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	var holder: Node = get_node_or_null(^"PredatorSpawns")
+	if holder == null:
+		return out
+	for c: Node in holder.get_children():
+		var m: Marker3D = c as Marker3D
+		if m != null:
+			out.append(m.global_position if m.is_inside_tree() else m.position)
+	return out
+
+
 func get_spawn_zones() -> PackedVector2Array:
 	return _marker_xz(^"SpawnZones")
 

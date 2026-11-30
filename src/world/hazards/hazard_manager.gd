@@ -6,8 +6,14 @@ extends Node3D
 ## 13.1), and PUSHES the result to the Player (set_hazard_state / set_status), which owns the status flags.
 ##
 ## It only acts when the contract declares hazards (`contract.hazards` not empty): a map and a contract without them
-## (Mato Grosso) never see any of this. Predators (caiman, anaconda) are not here yet (F3/F4).
+## (Mato Grosso) never see any of this.
 ## Zone hazards are 100% local: no protocol, every machine judges its own hunter (docs/plano_pantanal.md R1).
+##
+## F3: it also owns the predators (src/world/hazards/predator.gd). They are built only when `run_predators` is true
+## (offline and host; a network client gets PredatorPuppet from the HuntReplica instead), one per Marker3D of
+## PredatorSpawns that falls inside a WaterBody, drawn with this manager's RNG, up to the count the contract
+## declares and never past NetCodec.MAX_PREDATORS_PER_HUNT. The Predator runs in its own _process at full rate;
+## only the zone hazards tick at 10 Hz.
 ##
 ## Every balance number comes from data/hazards.json (Data.get_hazards()).
 
@@ -22,6 +28,15 @@ const WASP_FX: StringName = &"wasp_swarm"
 const WASP_FX_HEIGHT_M: float = 1.3
 const SOUND_STING: StringName = &"sting_hit"
 const NEST_KIND: StringName = &"wasp_nest"
+## F3: predator kinds this manager spawns from the contract, in the order of NetCodec.PREDATOR_KINDS. The anaconda
+## is read here too (its count is 0 in every contract until F4 places it on its HazardSpot).
+const PREDATOR_KINDS: Array[StringName] = [Ids.H_CAIMAN]
+
+## A predator died: the HuntController pays nothing (reward_money 0) and the host sends EV_PREDATOR_DEATH.
+signal predator_died(predator: Predator)
+## A predator grabbed (on = true) or let go of a hunter that is not local to this machine: the host sends
+## EV_HUNTER_HELD. A local victim goes straight through PlayerBase.set_held, with no protocol (R1).
+signal hunter_held_changed(slot: int, kind: StringName, on: bool)
 
 var _world: HuntWorld = null
 var _map: MapRoot = null
@@ -38,6 +53,8 @@ var _mud_radius: PackedFloat32Array = PackedFloat32Array()
 var _mud_axis: Array[PackedVector2Array] = []      # polyline in global XZ; empty = circle
 var _nests: PackedVector3Array = PackedVector3Array()
 var _nest_armed: PackedByteArray = PackedByteArray()
+var _predators: Array[Predator] = []       # F3: alive predators, in the order they were placed (id = index + 1)
+var _next_predator_id: int = 1
 
 # Data, cached at setup.
 var _stingray_on: bool = false
@@ -87,8 +104,11 @@ var _swarm_fx: CPUParticles3D = null
 var _cleared: bool = true
 
 
-## `contract` is the contract dictionary of the hunt (data/maps.json); `rng_seed` seeds the stingray roll.
-func setup(world: HuntWorld, map: MapRoot, player: PlayerBase, contract: Dictionary, rng_seed: int) -> void:
+## `contract` is the contract dictionary of the hunt (data/maps.json); `rng_seed` seeds the stingray roll and the
+## draw of the predator spawns. `run_predators` is "this machine decides the predators" (offline and host): it
+## defaults to false so a rig that only exercises the zone hazards never puts AI in the world.
+func setup(world: HuntWorld, map: MapRoot, player: PlayerBase, contract: Dictionary, rng_seed: int,
+		run_predators: bool = false) -> void:
 	_world = world
 	_map = map
 	_player = player
@@ -122,6 +142,8 @@ func setup(world: HuntWorld, map: MapRoot, player: PlayerBase, contract: Diction
 		GameEvents.shot_fired.connect(_on_shot_fired)
 	_boots = _detect_boots()
 	_boots_mult = _boots_chance_mult()
+	if run_predators:
+		_spawn_predators(declared)
 	GameEvents.hunt_ended.connect(_on_hunt_ended)
 	set_physics_process(true)
 
@@ -171,6 +193,114 @@ func get_swarm_nest() -> int:
 
 func get_bleed_left_s() -> float:
 	return _bleed_left
+
+
+# --- Predators (F3) ----------------------------------------------------------------------------------------------
+
+## One predator per drawn spawn marker: the markers of PredatorSpawns that fall inside a WaterBody, shuffled with
+## this manager's RNG so the same seed always gives the same corixo. Never more than the contract declares and
+## never more than NetCodec.MAX_PREDATORS_PER_HUNT in total (data_registry already refuses a contract above it).
+func _spawn_predators(declared: Dictionary) -> void:
+	var spots: PackedVector3Array = _map.get_predator_spawns()
+	if spots.is_empty():
+		return
+	var order: PackedInt32Array = PackedInt32Array()
+	for i: int in spots.size():
+		order.append(i)
+	for i: int in range(order.size() - 1, 0, -1):     # Fisher-Yates with the hunt's own stream
+		var j: int = _rng.randi_range(0, i)
+		var tmp: int = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	var next: int = 0
+	for kind: StringName in PREDATOR_KINDS:
+		var wanted: int = maxi(int(declared.get(String(kind), 0)), 0)
+		while wanted > 0 and next < order.size() and _predators.size() < NetCodec.MAX_PREDATORS_PER_HUNT:
+			var at: Vector3 = spots[order[next]]
+			next += 1
+			var water: WaterBody = _water_at(at)
+			if water == null:
+				continue      # a marker outside every body: not a place for a predator
+			_add_predator(kind, water, Vector2(at.x, at.z))
+			wanted -= 1
+
+
+func _add_predator(kind: StringName, water: WaterBody, home: Vector2) -> void:
+	var p: Predator = Predator.new()
+	p.setup(_next_predator_id, kind, _world, water, home)
+	_next_predator_id += 1
+	add_child(p)
+	p.start()
+	p.died.connect(_on_predator_died)
+	p.held_changed.connect(_on_predator_held_changed)
+	_predators.append(p)
+
+
+func _water_at(at: Vector3) -> WaterBody:
+	for w: WaterBody in _water:
+		if w.is_inside_xz(at.x, at.z):
+			return w
+	return null
+
+
+## Ids of the live predators, in placement order (the id is the one that goes on the wire).
+func get_predator_ids() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for p: Predator in _predators:
+		if p.is_alive():
+			out.append(p.predator_id)
+	return out
+
+
+func get_predator(predator_id: int) -> Predator:
+	for p: Predator in _predators:
+		if p.predator_id == predator_id:
+			return p
+	return null
+
+
+## Every live predator (the host walks this to write the snapshot).
+func get_predators() -> Array[Predator]:
+	return _predators
+
+
+func get_predator_position(predator_id: int) -> Vector3:
+	var p: Predator = get_predator(predator_id)
+	return p.global_position if p != null and p.is_inside_tree() else Vector3.INF
+
+
+func get_predator_kind(predator_id: int) -> StringName:
+	var p: Predator = get_predator(predator_id)
+	return p.kind if p != null else &""
+
+
+func get_predator_state(predator_id: int) -> StringName:
+	var p: Predator = get_predator(predator_id)
+	return p.get_state() if p != null else &""
+
+
+## A hunter reports it got free (C_GRAB_ESCAPE from its machine, or the local Player's hunter_freed). The
+## predator byte of the claim is only a hint: whichever predator holds that slot is the one that lets go.
+func release_grab(for_slot: int, _predator_id: int = -1) -> bool:
+	for p: Predator in _predators:
+		if p.release_grab(for_slot):
+			return true
+	return false
+
+
+func _on_predator_died(p: Predator) -> void:
+	_predators.erase(p)
+	predator_died.emit(p)
+
+
+## Only ever called for a victim that is NOT local (the local one is driven by set_held and emits its own
+## signals): the host turns it into EV_HUNTER_HELD and the HUD of this machine sees the ally caught.
+func _on_predator_held_changed(p: Predator, victim_slot: int, on: bool) -> void:
+	hunter_held_changed.emit(victim_slot, p.kind, on)
+	if on:
+		GameEvents.hunter_held.emit(victim_slot, p.kind)
+	else:
+		GameEvents.hunter_freed.emit(victim_slot, p.kind)
 
 
 func _physics_process(delta: float) -> void:

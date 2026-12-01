@@ -18,6 +18,8 @@ var state: StringName = Ids.DS_FOLLOW
 var health_pct: float = 100.0
 
 var _hm: Heightmap = null
+## Only get_height and get_water_depth_at are used, for the pose: null leaves the puppet on the terrain Y.
+var _world: HuntWorld = null
 var _visual: DogVisualBase = null
 var _samples: PackedFloat64Array = PackedFloat64Array()
 var _head: int = 0
@@ -34,10 +36,13 @@ var _retreating: bool = false
 var _biting: bool = false
 
 
-func setup(p_owner_slot: int, p_breed_id: StringName, xz: Vector2, yaw: float, hm: Heightmap) -> void:
+## world (pantanal 1.0): only for the pose, so a dog fording a corixo rides the water sheet here exactly as it
+## does on the host; null (tests that build a puppet alone) keeps the terrain Y of before.
+func setup(p_owner_slot: int, p_breed_id: StringName, xz: Vector2, yaw: float, hm: Heightmap, world: HuntWorld = null) -> void:
 	owner_slot = p_owner_slot
 	breed_id = p_breed_id
 	_hm = hm
+	_world = world
 	name = "DogPuppet_%d" % owner_slot
 	_samples.resize(RING * FIELDS)
 	_build_visual()
@@ -190,8 +195,18 @@ func _send_health(force: bool) -> void:
 			GameEvents.dog_health_changed.emit(health_pct)
 
 
+## Paws on the ground, or the body in the water sheet while it fords a corixo (pantanal 1.0): same rule as the
+## host's Dog (MapRoot.ford_y with Dog.WADE_SINK_M), otherwise the client sees the dog cross the channel
+## underwater, walking the dug bottom.
 func _apply_pose() -> void:
-	var y: float = _hm.get_height(_xz.x, _xz.y) if _hm != null else 0.0
+	var ground: float = 0.0
+	if _hm != null:
+		ground = _hm.get_height(_xz.x, _xz.y)
+	elif _world != null:
+		ground = _world.get_height(_xz.x, _xz.y)
+	var y: float = ground
+	if _world != null:
+		y = MapRoot.ford_y(ground, _world.get_water_depth_at(_xz.x, _xz.y), Dog.WADE_SINK_M)
 	position = Vector3(_xz.x, y, _xz.y)
 	rotation.y = _yaw
 

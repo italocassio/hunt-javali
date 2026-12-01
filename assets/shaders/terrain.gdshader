@@ -1,5 +1,6 @@
 shader_type spatial;
-// Cerrado terrain. Vertex color: R = crop mask, G = exposed red earth, B = wet margin.
+// Cerrado terrain. Vertex color: R = crop mask, G = exposed red earth, B = wet margin,
+// A = bog (Pantanal MudZones): 0 = dry, 1 = zone core, ~3 m soft margin. Mud beats wet margin and grass.
 // UV = world XZ / 4. Normals supplied by the mesh.
 // Texture reads per pixel: 3, all from the same 256x256 seamless noise (noise_tex):
 //   1. macro  (period ~47 m)  : large patches of dry / green grass, bare soil, dust, crop vigour
@@ -20,6 +21,9 @@ uniform vec3 red_dust : source_color = vec3(0.66, 0.44, 0.30);
 uniform vec3 crop_green : source_color = vec3(0.30, 0.50, 0.18);
 uniform vec3 crop_soil : source_color = vec3(0.40, 0.21, 0.13);
 uniform vec3 wet_color : source_color = vec3(0.24, 0.16, 0.11);
+uniform vec3 mud_color : source_color = vec3(0.25, 0.15, 0.085);
+uniform vec3 mud_pool : source_color = vec3(0.17, 0.115, 0.07);
+uniform vec3 mud_crust : source_color = vec3(0.56, 0.41, 0.26);
 uniform float furrow_period_m = 0.9;
 uniform float detail_fade_start = 35.0;
 uniform float detail_fade_end = 80.0;
@@ -79,7 +83,26 @@ void fragment() {
 	col = mix(col, crop, m_crop);
 	col = mix(col, wet_color * (0.85 + 0.5 * nl) * (1.0 + 0.5 * dn), m_wet);
 	col *= 1.0 + 0.08 * gr;
+
+	// bog (Pantanal mud zones): COLOR.a, 0 = dry ground (every term below is 0 then, dry path untouched).
+	// Edge broken by the mid noise, lighter cracked crust on the rim, shallow standing-water pools in the core.
+	float e_mud = COLOR.a * (0.65 + 0.7 * nl);
+	float m_mud = smoothstep(0.12, 0.40, e_mud);
+	float core = smoothstep(0.55, 0.90, e_mud);
+	float crust = m_mud * (1.0 - core);
+	float pool = core * smoothstep(0.22, 0.15, nm);
+	float crack = 1.0 - smoothstep(0.0, 0.06, abs(nd - 0.5));
+	vec3 mud = mud_color * (0.75 + 0.5 * nl) * (1.0 + 0.4 * dn) * (1.0 - 0.25 * crack * core);
+	mud = mix(mud, mud_pool, pool);
+	vec3 crust_col = mud_crust * (0.85 + 0.4 * nl) * (1.0 - 0.35 * crack * (1.0 - far_t));
+	mud = mix(mud, crust_col, smoothstep(0.0, 0.7, crust));
+	col = mix(col, mud, m_mud);
+
 	ALBEDO = col;
-	ROUGHNESS = mix(1.0, 0.55, m_wet);
-	SPECULAR = mix(0.0, 0.5, m_wet);
+	float rough = mix(1.0, 0.55, m_wet);
+	float spec = mix(0.0, 0.5, m_wet);
+	rough = mix(rough, mix(0.62, 0.15, pool), m_mud * (1.0 - crust));
+	spec = mix(spec, mix(0.2, 0.45, pool), m_mud * (1.0 - crust));
+	ROUGHNESS = rough;
+	SPECULAR = spec;
 }

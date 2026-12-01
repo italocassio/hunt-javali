@@ -703,7 +703,7 @@ O `Player` instancia `ScenePaths.HUD` como filho em `setup()` e chama `hud.bind(
 | `MapRoot` | `src/world/map_root.gd` | Node3D | pantanal 1.0: `@export var map_id: StringName` (vazio = arte compartilhada; preenchido = procura `ScenePaths.water_material(map_id)`). Raiz de toda cena de mapa (§8.5). 1.4: `build_minimap(cfg: Dictionary) -> void` (depois de `build_flora`; `cfg` = `Data.get_game().get("minimap", {})`; chama `MinimapBaker.bake`, guarda a `Image` e cria o `ImageTexture`), `get_minimap_texture() -> Texture2D` e `get_minimap_image() -> Image` (`null` antes de `build_minimap`) |
 | `MinimapBaker` | `src/world/minimap_baker.gd` | RefCounted (static) | 1.4: `static func bake(map: MapRoot, cfg: Dictionary) -> Image` (§8.4 "Imagem do mapa"; exige o mapa montado até `build_flora`); `static func world_to_pixel(map_rect: Rect2, image_px: int, x: float, z: float) -> Vector2i` (coluna 0 = oeste/`map_rect.position.x`, linha 0 = norte/`map_rect.position.y`; fora do mapa = valor preso à borda) |
 | `Heightmap` | `src/world/heightmap.gd` | RefCounted | `get_height(x, z) -> float`, `get_normal(x, z) -> Vector3` |
-| `Terrain` | `src/world/terrain.gd` | Node3D | malha + colisão; pantanal 1.0: `build(...)` ganhou o 8º parâmetro opcional `water_paths: Array[PackedVector2Array]`, para a máscara de margem úmida (`COLOR.b`) acompanhar o corixo |
+| `Terrain` | `src/world/terrain.gd` | Node3D | malha + colisão; pantanal 1.0: `build(...)` ganhou o 8º parâmetro opcional `water_paths: Array[PackedVector2Array]`, para a máscara de margem úmida (`COLOR.b`) acompanhar o corixo; 1.0: 9º e 10º opcionais `mud_paths: Array[PackedVector2Array]` e `mud_radii: PackedFloat32Array`, que pintam o atoleiro no alfa da máscara (vazios = mapa sem atoleiro, e o alfa fica 0) |
 | `CropField` | `src/world/crop_field.gd` | Marker3D | `@export var size_m: Vector2`, `@export var crop: StringName` (&"soy"/&"corn") |
 | `CropManager` | `src/world/crop_manager.gd` | Node3D | saúde da lavoura, MultiMesh de plantas |
 | `PropSpawn` | `src/world/prop_spawn.gd` | Marker3D | `@export var prop_id: StringName`, `@export var collision_size: Vector3`, `@export var footprint_radius_m: float`; pantanal 1.0: `@export var height_offset_m: float` (levanta o prop acima do chão — a pinguela sobre o corixo; prop dentro de um corpo d'água assenta na **borda**, não no fundo cavado) |
@@ -736,10 +736,20 @@ Membros novos, internos de B (uso só dentro de `src/hunt`, `src/boars`, `src/wo
 - `HuntController`: `place_bait(at: Vector3)` (ceva vinda da rede), `get_baits() -> Array[Bait]`.
 - `CropManager`: `set_replicated_attack(on: bool)`, `is_under_attack() -> bool`, `get_eaten_indices() -> PackedInt32Array`.
 - 1.4 (minimapa): `Heightmap.get_grid_data() -> PackedFloat32Array` (a própria grade, `resolution²` alturas, índice
-  `j * resolution + i`; quem chama só lê); `Terrain.get_grid_mask() -> PackedColorArray` (`resolution²` máscaras r/g/b
+  `j * resolution + i`; quem chama só lê); `Terrain.get_grid_mask() -> PackedColorArray` (`resolution²` máscaras r/g/b/a
   de `_mask_at` em cada vértice da grade, mesmo índice; preenchida em `_build_meshes` **antes** da troca por albedo do
   fallback, então vale com e sem o material de arte; vazia antes de `build`); `HuntController.get_minimap_texture()`
   (override de `HuntWorld`, devolve `_map.get_minimap_texture()` ou `null` sem mapa).
+- 1.0 (vau de javali e cão, §8.6): `MapRoot.ford_depth_at(bodies: Array[WaterBody], x: float, z: float, ground:
+  float) -> float` (estática; só corpo em cápsula, açude devolve 0 de propósito) e `MapRoot.ford_y(ground: float,
+  depth: float, sink_m: float) -> float` (estática; `depth <= 0` devolve exatamente o `ground`);
+  `MapRoot.mud_zone_axis(zone: HazardZone) -> PackedVector2Array` (estática; eixo da zona em XZ global, mesma
+  convenção do `HazardManager`); `HuntController.get_ford_depth_at(x: float, z: float) -> float` (**fora** do
+  contrato `HuntWorld`, de propósito: só os animais desta máquina usam); `BoarSpawner.pick_spawn_point(anchor:
+  Vector2, radius: float, rng: RandomNumberGenerator) -> Vector2` (rejeita ponto molhado ou bloqueado);
+  constantes `Boar.WADE_SINK_M` e `Dog.WADE_SINK_M` (os testes leem). Bonecos de rede: `BoarPuppet.setup(…,
+  world: HuntWorld = null)` e `DogPuppet.setup(…, world: HuntWorld = null)` — sem `world` a pose fica no Y de
+  terreno de antes.
 
 ### 6.10 game-systems — classes públicas (testadas pelo qa)
 
@@ -1013,7 +1023,11 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
 - `res://assets/materials/terrain.tres` — `ShaderMaterial` (shader em `assets/shaders/terrain.gdshader`).
   Entrada definida pelo B: **vertex color** `COLOR.r` = máscara de lavoura (terra arada/verde),
   `COLOR.g` = terra vermelha exposta (estradas, carreiros), `COLOR.b` = margem úmida; resto = capim do
-  cerrado; `COLOR.a` = 1. `UV` = posição mundo XZ / 4,0 (repete a cada 4 m). Normais fornecidas.
+  cerrado. **`COLOR.a` = atoleiro (1.0)**: 0 = seco, 1 = núcleo da `MudZones`, margem suave de
+  `Terrain.MUD_EDGE_M` (3 m) para fora do raio da zona — o shader pinta lama escura e lisa, com poça no
+  núcleo e crosta rachada clara na borda, e a lama tem prioridade sobre lavoura e margem úmida. Mapa sem
+  atoleiro (Mato Grosso) tem alfa 0 em todo vértice e nada muda. `UV` = posição mundo XZ / 4,0 (repete a
+  cada 4 m). Normais fornecidas.
 - `res://assets/materials/water.tres` — `ShaderMaterial` para o açude; o B cria um `PlaneMesh` circular
   (`radius_m` do `WaterBody`) 0,3 m abaixo da borda.
 - **Água por bioma (pantanal 1.0):** `ScenePaths.water_material(map_id)` =
@@ -1888,12 +1902,14 @@ Caminho: `ScenePaths.map_scene(map_id)` = `res://src/world/maps/<map_id>/<map_id
 ├── CropFields (Node3D) → N × CropField         retângulos XZ (size_m), crop &"soy" | &"corn"; terreno achatado
 ├── SpawnZones (Node3D) → Marker3D …             índice = ordem dos filhos; javalis surgem num raio de 8 m
 ├── RetreatZones (Node3D) → Marker3D …           refúgios na mata para onde os javalis fogem
-├── Water (Node3D) → WaterBody …                 açudes: terreno rebaixado depth_m, obstáculo para steering
-│                                                 (pantanal 1.0: `points` não vazio = corixo, cápsula ao
-│                                                 longo da polilinha; vazio = o círculo de sempre)
+├── Water (Node3D) → WaterBody …                 terreno rebaixado depth_m. `points` vazio = açude, o círculo
+│                                                 de sempre, e **obstáculo para steering**; `points` não vazio
+│                                                 = corixo (cápsula ao longo da polilinha), **não é obstáculo**:
+│                                                 javali e cão atravessam a vau (1.0, §8.6)
 ├── PropSpawns (Node3D) → PropSpawn …            props + colisão + obstáculo (footprint_radius_m; 0 = javali passa)
 ├── FloraZones (Node3D) → FloraZone …            concentrações (mata de galeria, buritizal)
-├── MudZones (Node3D) → HazardZone …             pantanal 1.0: atoleiro (points + radius_m, kind &"mud")
+├── MudZones (Node3D) → HazardZone …             pantanal 1.0: atoleiro (points + radius_m, kind &"mud"); 1.0:
+│                                                 pintado no terreno pelo alfa da máscara de vértice
 ├── HazardSpots (Node3D) → HazardSpot …          pantanal 1.0: ponto fixo (kind &"anaconda" | &"wasp_nest")
 └── PredatorSpawns (Node3D) → Marker3D …         pantanal 1.0: onde o jacaré nasce (dentro de um WaterBody)
 ```
@@ -1926,6 +1942,11 @@ carregamento e memória na Web) sem ganho em mapa aberto.
 - Posição XZ integrada por steering (seek, flee, arrive, separação no bando 1,5 m, evitação de obstáculos
   circulares do `ObstacleGrid` com antecipação de 4 m, limite do mapa com margem 4 m); Y =
   `get_height(x, z)`; inclinação visual opcional pela normal.
+- **Vau (1.0)**: corpo d'água em cápsula (corixo) não entra no `ObstacleGrid` — javali e cão atravessam.
+  Dentro dele a velocidade é multiplicada por `hazards.json.wading.animal_speed_mult` e o Y passa a ser
+  `MapRoot.ford_y(get_height, MapRoot.ford_depth_at(...), sink)`, que põe o corpo na lâmina d'água em vez do
+  fundo cavado (afundamento `Boar.WADE_SINK_M × body_scale` e `Dog.WADE_SINK_M`). Fora da água o Y é
+  idêntico ao de antes. Continuam sem nadar e sem corpo de física: açude segue obstáculo e se contorna.
 - Rotação: yaw com velocidade máxima `turn_speed_deg_s`; investida trava a direção.
 - Percepção escalonada: cada javali avalia visão/audição a cada `hunt.boar_perception_interval_s` (0,2 s),
   defasado pelo id; raio de linha de visão só se estiver no cone e no alcance.

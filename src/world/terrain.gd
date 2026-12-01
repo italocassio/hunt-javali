@@ -1,14 +1,18 @@
 class_name Terrain
 extends Node3D
 ## Terrain mesh (2x2 blocks) plus collision (HeightMapShape3D at 1 m + 4 border walls, layer "terrain").
-## Vertex color mask for the art material: r = crop soil, g = exposed red dirt, b = wet margin.
-## Without the art material the masks are baked into plain albedo colors (fallback).
+## Vertex color mask for the art material: r = crop soil, g = exposed red dirt, b = wet margin,
+## a = mud (pantanal 1.0: the HazardZone bogs, which the hunter has to see from the ground and not only on
+## the minimap). Without the art material the masks are baked into plain albedo colors (fallback).
 
 const BLOCKS_PER_SIDE: int = 2
 const WALL_THICKNESS_M: float = 2.0
 const WALL_HEIGHT_M: float = 40.0
 const ROAD_EDGE_M: float = 1.5
 const WET_MARGIN_M: float = 4.0
+## Mud is full strength inside the zone radius and fades out over this margin, so the painted bog always
+## covers the area where the HazardManager actually slows the hunter down.
+const MUD_EDGE_M: float = 3.0
 const CROP_EDGE_M: float = 3.0
 
 var heightmap: Heightmap
@@ -21,15 +25,21 @@ var _road_half_width: float = 2.0
 var _water_centers: PackedVector2Array = PackedVector2Array()
 var _water_radii: PackedFloat32Array = PackedFloat32Array()
 var _water_paths: Array[PackedVector2Array] = []   # per body: axis polyline of a corixo; empty = circle
+var _mud_paths: Array[PackedVector2Array] = []    # per mud zone: axis polyline in global XZ; one point = circle
+var _mud_radii: PackedFloat32Array = PackedFloat32Array()
 var _noise: FastNoiseLite
 var _grid_mask: PackedColorArray = PackedColorArray()   # r/g/b mask per grid vertex (index j * resolution + i)
 
 
 ## water_paths (pantanal 1.0): the axis polyline of each body in the same order as water_centers; an empty
 ## entry (or an empty array) means the body is the circle of always.
+## mud_paths / mud_radii (pantanal 1.0): one entry per HazardZone of mud, the axis in global XZ (a single
+## point for a circular zone). Empty = a map without bogs, which is what Mato Grosso is: the alpha of the
+## mask stays 0 on every vertex and nothing changes there.
 func build(hm: Heightmap, crop_rects: Array[Rect2], road_points: PackedVector2Array, road_width_m: float,
 		water_centers: PackedVector2Array, water_radii: PackedFloat32Array, material: Material,
-		water_paths: Array[PackedVector2Array] = []) -> void:
+		water_paths: Array[PackedVector2Array] = [],
+		mud_paths: Array[PackedVector2Array] = [], mud_radii: PackedFloat32Array = PackedFloat32Array()) -> void:
 	heightmap = hm
 	_crop_rects = crop_rects
 	_road_points = road_points
@@ -37,6 +47,8 @@ func build(hm: Heightmap, crop_rects: Array[Rect2], road_points: PackedVector2Ar
 	_water_centers = water_centers
 	_water_radii = water_radii
 	_water_paths = water_paths
+	_mud_paths = mud_paths
+	_mud_radii = mud_radii
 	_noise = FastNoiseLite.new()
 	_noise.seed = hm.terrain_seed + 7
 	_noise.frequency = 0.08
@@ -51,7 +63,8 @@ func build(hm: Heightmap, crop_rects: Array[Rect2], road_points: PackedVector2Ar
 	_build_collision()
 
 
-## Mask (r crop soil, g road, b wet margin) of every grid vertex, same index as Heightmap.get_grid_data().
+## Mask (r crop soil, g road, b wet margin, a mud) of every grid vertex, same index as
+## Heightmap.get_grid_data().
 ## Empty before build(). Filled before the fallback albedo swap, so it holds the mask with or without art.
 func get_grid_mask() -> PackedColorArray:
 	return _grid_mask
@@ -77,7 +90,12 @@ func _mask_at(x: float, z: float) -> Color:
 		var path: PackedVector2Array = _water_paths[k] if k < _water_paths.size() else PackedVector2Array()
 		var d2: float = WaterBody.path_distance(path, p) if path.size() >= 2 else p.distance_to(_water_centers[k])
 		bm = maxf(bm, 1.0 - smoothstep(_water_radii[k], _water_radii[k] + WET_MARGIN_M, d2))
-	return Color(r, g, bm, 1.0)
+	var am: float = 0.0
+	for k: int in _mud_radii.size():
+		var path: PackedVector2Array = _mud_paths[k] if k < _mud_paths.size() else PackedVector2Array()
+		var dm: float = WaterBody.path_distance(path, p)
+		am = maxf(am, 1.0 - smoothstep(_mud_radii[k], _mud_radii[k] + MUD_EDGE_M, dm))
+	return Color(r, g, bm, am)
 
 
 func _albedo_from_mask(mask: Color, x: float, z: float) -> Color:
@@ -87,6 +105,7 @@ func _albedo_from_mask(mask: Color, x: float, z: float) -> Color:
 	c = c.lerp(Color(0.33, 0.24, 0.15), mask.r)
 	c = c.lerp(Color(0.62, 0.27, 0.16), mask.g)
 	c = c.lerp(Color(0.36, 0.3, 0.2), mask.b)
+	c = c.lerp(Color(0.17, 0.13, 0.1), mask.a)   # bog: much darker than the wet margin, even without the shader
 	c.a = 1.0
 	return c
 

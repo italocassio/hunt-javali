@@ -3,6 +3,21 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.17 — 01/12/2026
+
+**Três defeitos do Pantanal, relatados por quem jogou.** O corixo tinha virado um muro invisível e o
+atoleiro só existia no minimapa.
+
+- **O cão atravessa o rio.** Antes ele ficava parado na margem vendo você cruzar, e você caçava sozinho do
+  outro lado. Agora ele entra na água atrás de você.
+- **O javali atravessa o rio.** Antes o corixo dividia o mapa em dois: bicho de lá nunca chegava cá. Agora a
+  vara cruza o canal — inclusive atrás da sua lavoura.
+- **Atravessar custa.** Dentro da água, javali e cão vão mais devagar, com o corpo na lâmina e um respingo
+  na entrada. Quem cruza fica exposto: é a melhor hora de atirar.
+- **Açude continua parando o bicho.** Só o corixo virou passagem; lagoa é contornada, como sempre foi.
+- **O atoleiro agora se vê do chão.** A lama ficou escura, revolvida, com crosta rachada e mais clara na
+  beirada — dá para desviar antes de pisar, em vez de descobrir pelo minimapa depois de atolar.
+
 ## 0.9.16 — 29/11/2026
 
 **O corixo ganhou dono: o jacaré.** Agora o Pantanal tem um bicho que caça você. Quem entra na água funda

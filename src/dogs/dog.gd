@@ -15,6 +15,13 @@ const MAP_MARGIN_M: float = 4.0
 
 # --- Package tuning ---
 const BODY_RADIUS_M: float = 0.25
+## Ford of a corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1): a capsule body is not an obstacle, so
+## the dog follows the hunter across it. How deep the origin (the paws) sinks under the waterline: lighter than
+## the boar's 0.45, the water reaching the dog's chest.
+const WADE_SINK_M: float = 0.35
+const WADE_SPLASH_COOLDOWN_S: float = 2.0
+const WADE_SPLASH_PITCH: float = 1.1
+const WADE_SPLASH_DB: float = -6.0
 const TURN_RATE_RAD_S: float = 9.0
 const MIN_ALIGN_SPEED_FRAC: float = 0.3
 const FOLLOW_SIDE_M: float = 1.0
@@ -73,6 +80,14 @@ var _return_frac: float = 0.7
 
 var _yaw: float = 0.0
 var _speed: float = 0.0
+# Ford (pantanal 1.0): water over the ground under the dog, memoised per point (_steer moves the XZ and
+# _process settles the Y on the same spot, so there is one query per frame).
+var _wade_mult: float = 1.0
+var _wade_min_depth: float = 0.4
+var _wade_depth: float = 0.0
+var _wade_xz: Vector2 = Vector2(INF, INF)
+var _wading: bool = false
+var _splash_until: float = -INF
 var _target: Boar = null
 var _state_time: float = 0.0
 var _ability_until: float = 0.0
@@ -116,10 +131,16 @@ func setup(p_breed_id: StringName, world: HuntController, spawn_position: Vector
 	_bite_dps = float(def.get("bite_dps", 0.0))
 	_retreat_frac = float(def.get("retreat_health_frac", 0.3))
 	_return_frac = float(def.get("return_health_frac", 0.7))
+	# Ford of a corixo: the same wading block the hunter and the boar read (docs/plano_pantanal.md section 4.1).
+	var wading: Dictionary = Data.get_hazards().get("wading", {}) as Dictionary
+	_wade_mult = clampf(float(wading.get("animal_speed_mult", 1.0)), 0.05, 1.0)
+	_wade_min_depth = maxf(float(wading.get("shallow_depth_m", 0.4)), 0.0)
 	_build_visual()
 	_read_rooms()
 	var p: Vector2 = _world.obstacles.resolve(Vector2(spawn_position.x, spawn_position.z), BODY_RADIUS_M)
-	position = Vector3(p.x, _world.get_height(p.x, p.y), p.y)
+	position = Vector3(p.x, _ford_y(p.x, p.y), p.y)
+	# It spawns next to the hunter, on dry land: this is only here so it never splashes on its first frame.
+	_wading = _wade_depth > 0.0 and _wade_depth >= _wade_min_depth
 	var owner_hunter: PlayerBase = _world.get_hunter(owner_slot)
 	if owner_hunter != null:
 		_yaw = owner_hunter.rotation.y
@@ -214,6 +235,7 @@ func _process(delta: float) -> void:
 		return
 	_state_time += delta
 	_speed = 0.0
+	_update_wade()
 	_hurt_timer = maxf(_hurt_timer - delta, 0.0)
 	if state != Ids.DS_FOLLOW and state != Ids.DS_RETURN and state != Ids.DS_RETREAT and not _owner_alive():
 		_enter_return()   # the owner died: let go of the boar and stay put
@@ -233,7 +255,7 @@ func _process(delta: float) -> void:
 			_tick_retreat(delta)
 		Ids.DS_RETURN:
 			_tick_return(delta)
-	position.y = _world.get_height(position.x, position.z)
+	position.y = _ford_y(position.x, position.z)
 	rotation.y = _yaw
 	_visual.set_locomotion(_speed)
 
@@ -549,10 +571,38 @@ func _steer(desired: Vector2, speed: float, delta: float, avoid: bool = true) ->
 		fwd = Steering.dir_from_yaw(_yaw)
 		align = clampf(fwd.dot(dir), 0.0, 1.0)
 	var v: float = speed * lerpf(MIN_ALIGN_SPEED_FRAC, 1.0, align)
+	if _wading:
+		v *= _wade_mult      # fording a corixo costs speed (the Y comes from _ford_y, in _process)
 	var p: Vector2 = Steering.clamp_to_rect(pos + fwd * v * delta, _world.get_map_rect(), MAP_MARGIN_M)
 	p = _world.obstacles.resolve(p, BODY_RADIUS_M)
 	position = Vector3(p.x, position.y, p.y)
 	_speed = v
+
+
+# --- Ford (pantanal 1.0, docs/plano_pantanal.md section 4.1) --------------------------------------
+
+## Water over the ground at (x, z), memoised per point: the dog costs one query per frame.
+func _wade_depth_at(x: float, z: float) -> float:
+	if x != _wade_xz.x or z != _wade_xz.y:
+		_wade_xz = Vector2(x, z)
+		_wade_depth = _world.get_ford_depth_at(x, z)
+	return _wade_depth
+
+
+## Y of the body at (x, z): the terrain when dry — the exact value of before — or the waterline minus the sink.
+func _ford_y(x: float, z: float) -> float:
+	return MapRoot.ford_y(_world.get_height(x, z), _wade_depth_at(x, z), WADE_SINK_M)
+
+
+## Ford state of this frame: slower in the water, one splash when it gets in.
+func _update_wade() -> void:
+	var depth: float = _wade_depth_at(position.x, position.z)
+	var wading: bool = depth > 0.0 and depth >= _wade_min_depth
+	var now: float = _world.get_elapsed_s()
+	if wading and not _wading and now >= _splash_until:
+		_splash_until = now + WADE_SPLASH_COOLDOWN_S
+		Sfx.play_3d(&"water_splash", global_position, WADE_SPLASH_DB, WADE_SPLASH_PITCH)
+	_wading = wading
 
 
 func _face(point: Vector2, delta: float) -> void:

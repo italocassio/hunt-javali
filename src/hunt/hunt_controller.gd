@@ -1615,6 +1615,15 @@ func get_water_depth_at(x: float, z: float) -> float:
 	return maxf(deepest, 0.0)
 
 
+## Metres of water an animal would wade through at (x, z), counting only the capsule bodies it fords (a pond
+## stays an obstacle); 0 = dry. Boar and Dog ask for it every frame: MapRoot.ford_depth_at is the single source
+## and _water is already cached. Not part of the HuntWorld contract: only the animals of this machine use it.
+func get_ford_depth_at(x: float, z: float) -> float:
+	if heightmap == null or _water.is_empty():
+		return 0.0
+	return MapRoot.ford_depth_at(_water, x, z, heightmap.get_height(x, z))
+
+
 func is_in_mud(x: float, z: float) -> bool:
 	return _hazards != null and _hazards.is_in_mud(x, z)
 

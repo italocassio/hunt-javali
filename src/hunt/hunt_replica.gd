@@ -311,7 +311,7 @@ func _create_dog(owner_slot: int, xz: Vector2, yaw: float, health: float) -> Dog
 	if breed == &"" or _hm == null:
 		return null
 	var p: DogPuppet = DogPuppet.new()
-	p.setup(owner_slot, breed, xz, yaw, _hm)
+	p.setup(owner_slot, breed, xz, yaw, _hm, _world)
 	p.health_pct = health
 	add_child(p)
 	_dogs[owner_slot] = p
@@ -624,7 +624,7 @@ func _on_spawn(inp: StreamPeerBuffer) -> void:
 		return
 	var type_id: StringName = _type_ids[type_index]
 	var p: BoarPuppet = BoarPuppet.new()
-	p.setup(id, type_id, weight, xz, yaw, _hm, _world.get_horde_level() if _world != null else 0)
+	p.setup(id, type_id, weight, xz, yaw, _hm, _world.get_horde_level() if _world != null else 0, _world)
 	p.hit_by_local.connect(_on_local_hit)
 	add_child(p)
 	_puppets[id] = p

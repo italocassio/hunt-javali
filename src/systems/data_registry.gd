@@ -399,8 +399,9 @@ func _validate_hazards() -> void:
 	if hz.is_empty():
 		return
 	var blocks: Dictionary = {
+		# animal_speed_mult: the ford of a boar or a dog across a corixo (docs/plano_pantanal.md section 4.1)
 		"wading": ["shallow_depth_m", "deep_depth_m", "shallow_speed_mult", "deep_speed_mult", "deep_blocks_sprint",
-			"deep_stamina_drain_per_s", "noise_radius_m", "deep_sway_mult"],
+			"deep_stamina_drain_per_s", "noise_radius_m", "deep_sway_mult", "animal_speed_mult"],
 		"mud": ["speed_mult", "blocks_sprint", "stamina_drain_per_s", "noise_radius_m"],
 		"stingray": ["max_depth_m", "grace_s", "chance_per_s", "cooldown_s", "damage", "bleed_per_s", "bleed_s",
 			"bleed_speed_mult", "boots_chance_mult", "boots_item_id"],

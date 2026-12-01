@@ -1,7 +1,7 @@
 extends "res://tests/lib/test_case.gd"
 ## Capsule water of pantanal 1.0 (docs/plano_pantanal.md section 4.1): distance to the polyline, the dig of a
-## corixo (rim following the land, bowl across it), the obstacle covering the deep core only (the boar can
-## stand in the shallow margin) and the minimap drawing the channel. Plus two guards:
+## corixo (rim following the land, bowl across it), the channel NOT being a steering obstacle (the animals ford
+## it, 1.0) and the minimap drawing the channel. Plus two guards:
 ## - a WaterBody with empty `points` digs and blocks exactly like the pond of Mato Grosso (zero regression);
 ## - the layout of pantanal_map.tscn holds what the plan promises (no body over 1,8 m, the footbridge spans
 ##   the channel, the two corn fields are on opposite banks).
@@ -23,6 +23,26 @@ const MAP_EDGE_MARGIN_M: float = 4.0
 const POND_CENTER: Vector2 = Vector2(-70.0, -55.0)
 const POND_RADIUS_M: float = 18.0
 const POND_DEPTH_M: float = 1.5
+
+
+## The two queries a network puppet needs for its pose, answered from a built map: the same rule as
+## HuntController (get_water_depth_at is metres of water over the GROUND, every body).
+class PoseWorld extends HuntWorld:
+	var map: MapRoot = null
+
+	func get_height(x: float, z: float) -> float:
+		return map.heightmap.get_height(x, z) if map != null and map.heightmap != null else 0.0
+
+	func get_water_depth_at(x: float, z: float) -> float:
+		if map == null or map.heightmap == null:
+			return 0.0
+		var ground: float = get_height(x, z)
+		var deepest: float = 0.0
+		for w: WaterBody in map.get_water_bodies():
+			var s: Vector2 = w.sample_xz(x, z)
+			if s.x <= w.radius_m:
+				deepest = maxf(deepest, s.y - MapRoot.WATER_SURFACE_BELOW_RIM_M - ground)
+		return maxf(deepest, 0.0)
 
 
 func _natural() -> Heightmap:
@@ -144,27 +164,91 @@ func test_channel_dig_follows_the_land() -> void:
 		s += MapRoot.CHANNEL_RIM_STEP_M * 0.5
 
 
-func test_channel_obstacle_is_the_deep_core_only() -> void:
+func test_channel_is_not_an_obstacle_so_the_animals_ford_it() -> void:
+	## Owner decision of 1.0 (bug "o cachorro/o javali nao atravessa o rio"): a capsule body registers NO
+	## steering obstacle, because a corixo cuts the map from side to side. The pond keeps blocking (the test
+	## below). Crossing costs speed and puts the body in the water sheet (MapRoot.ford_y).
 	var w: WaterBody = _channel()
 	var map: MapRoot = _map_with_water(w)
 	var boar_r: float = 0.5
+	eq(map.obstacles.get_count(), 0, "o corixo nao registra nenhum circulo de obstaculo")
 	for at: Vector2 in [Vector2(-40.0, 0.0), Vector2(-10.0, 0.0), Vector2(20.0, 0.0), Vector2(40.0, 20.0),
 			Vector2(60.0, 40.0)]:
-		ok(not map.obstacles.is_free(at, boar_r), "o nucleo fundo bloqueia em %s" % str(at))
-	# Shallow margin: the boar stands there (this is the game decision of section 4.1).
+		ok(map.obstacles.is_free(at, boar_r), "o eixo do corixo esta livre em %s" % str(at))
 	var margin: float = CHANNEL_RADIUS_M - 0.3
 	for x: float in [-30.0, 0.0, 10.0]:
 		ok(map.obstacles.is_free(Vector2(x, margin), boar_r), "margem rasa livre em x=%.1f" % x)
 		ok(map.obstacles.is_free(Vector2(x, -margin), boar_r), "margem rasa livre (outro lado) em x=%.1f" % x)
 	ok(map.obstacles.is_free(Vector2(0.0, 20.0), boar_r), "fora da agua, livre")
-	# Water left on the walkable margin: wet at the edge of the core, dry before the edge of the region.
-	var core: float = CHANNEL_RADIUS_M - MapRoot.WATER_SHALLOW_BAND_M
-	var depth_at_core: float = CHANNEL_DEPTH_M * (1.0 - pow(core / CHANNEL_RADIUS_M, 2.0)) \
-		- MapRoot.WATER_SURFACE_BELOW_RIM_M
-	in_range(depth_at_core, 0.05, 0.9, "agua onde o javali pode chegar (m)")
-	var depth_at_margin: float = CHANNEL_DEPTH_M * (1.0 - pow(margin / CHANNEL_RADIUS_M, 2.0)) \
-		- MapRoot.WATER_SURFACE_BELOW_RIM_M
-	ok(depth_at_margin <= 0.0, "a beirada da regiao ja esta seca (a lamina para antes do raio)")
+	# The ford query: water over the ground on the axis, nothing on the bank.
+	var bodies: Array[WaterBody] = map.get_water_bodies()
+	var sink: float = Boar.WADE_SINK_M
+	for x: float in [-30.0, 0.0, 10.0]:
+		var ground: float = map.heightmap.get_height(x, 0.0)
+		var depth: float = MapRoot.ford_depth_at(bodies, x, 0.0, ground)
+		near(depth, CHANNEL_DEPTH_M - MapRoot.WATER_SURFACE_BELOW_RIM_M, 0.02, "fundura no eixo em x=%.1f" % x)
+		var surface: float = w.get_rim_at(x, 0.0) - MapRoot.WATER_SURFACE_BELOW_RIM_M
+		near(MapRoot.ford_y(ground, depth, sink), surface - sink, 0.02,
+			"o corpo vadeia na lamina (afundado %.2f m) em x=%.1f" % [sink, x])
+		ok(MapRoot.ford_y(ground, depth, sink) > ground, "nunca no fundo cavado em x=%.1f" % x)
+	for at: Vector2 in [Vector2(0.0, 20.0), Vector2(-80.0, -40.0), Vector2(100.0, 100.0)]:
+		var dry_ground: float = map.heightmap.get_height(at.x, at.y)
+		eq(MapRoot.ford_depth_at(bodies, at.x, at.y, dry_ground), 0.0, "fora da agua: 0 m em %s" % str(at))
+		eq(MapRoot.ford_y(dry_ground, 0.0, sink), dry_ground, "seco: Y identico ao terreno em %s" % str(at))
+	# Shallower than the sink leaves the body on the ground (no step at the shore).
+	eq(MapRoot.ford_y(10.0, sink * 0.5, sink), 10.0, "agua mais rasa que o afundamento: Y do terreno")
+	near(float(Data.get_hazards()["wading"]["animal_speed_mult"]), 0.55, 0.0001, "fator de vau dos animais")
+
+
+func test_puppets_ford_the_channel_like_the_host() -> void:
+	## Co-op (docs/multiplayer.md 6.3 and 6.5): the client derives the Y of a BoarPuppet/DogPuppet from the
+	## replicated XZ. On the bottom of the corixo that Y is 1,3 m under the waterline, so without the ford rule
+	## the ally would watch the boar and the dog cross the channel drowned. Fails if anyone goes back to the
+	## plain heightmap query.
+	var w: WaterBody = _channel()
+	var map: MapRoot = _map_with_water(w)
+	var world: PoseWorld = PoseWorld.new()
+	world.map = map
+	track(world)
+	var wet: Vector2 = Vector2(0.0, 0.0)        # on the axis: deepest point of the channel
+	var dry: Vector2 = Vector2(0.0, 30.0)       # untouched bank
+	var ground: float = map.heightmap.get_height(wet.x, wet.y)
+	var surface: float = w.get_rim_at(wet.x, wet.y) - MapRoot.WATER_SURFACE_BELOW_RIM_M
+	ok(surface - ground > 1.0, "o fundo cavado esta %.2f m abaixo da lamina" % [surface - ground])
+	var boar: BoarPuppet = BoarPuppet.new()
+	boar.setup(1, Ids.BOAR, 100.0, wet, 0.0, map.heightmap, 0, world)
+	track(boar)
+	var boar_sink: float = Boar.WADE_SINK_M * boar.body_scale
+	near(boar.position.y, surface - boar_sink, 0.02,
+		"boneco de javali na lamina (afundado %.2f m)" % boar_sink)
+	ok(boar.position.y > ground + 0.5, "boneco de javali acima do fundo cavado (%.2f m acima)" % [boar.position.y - ground])
+	var dog: DogPuppet = DogPuppet.new()
+	dog.setup(0, Ids.D_FOXHOUND, wet, 0.0, map.heightmap, world)
+	track(dog)
+	near(dog.position.y, surface - Dog.WADE_SINK_M, 0.02,
+		"boneco de cao na lamina (afundado %.2f m)" % Dog.WADE_SINK_M)
+	ok(dog.position.y > ground + 0.5, "boneco de cao acima do fundo cavado (%.2f m acima)" % [dog.position.y - ground])
+	# Out of the water nothing changed, and without a world the pose is the terrain Y of before.
+	var dry_ground: float = map.heightmap.get_height(dry.x, dry.y)
+	var boar_dry: BoarPuppet = BoarPuppet.new()
+	boar_dry.setup(2, Ids.BOAR, 100.0, dry, 0.0, map.heightmap, 0, world)
+	track(boar_dry)
+	near(boar_dry.position.y, dry_ground, 0.001, "em terra seca o boneco fica no terreno")
+	var dog_no_world: DogPuppet = DogPuppet.new()
+	dog_no_world.setup(1, Ids.D_FOXHOUND, wet, 0.0, map.heightmap)
+	track(dog_no_world)
+	near(dog_no_world.position.y, ground, 0.001, "sem world (teste isolado): Y de terreno, sem erro")
+
+
+func test_pond_is_not_forded_it_stays_an_obstacle() -> void:
+	## Zero regression in Mato Grosso: the acude is a circle, so it never answers the ford query and it keeps
+	## its obstacle (the boars walk around it, as the hunt self-test still checks).
+	var map: MapRoot = _map_with_water(_pond(), 6.0)
+	var bodies: Array[WaterBody] = map.get_water_bodies()
+	var ground: float = map.heightmap.get_height(POND_CENTER.x, POND_CENTER.y)
+	eq(MapRoot.ford_depth_at(bodies, POND_CENTER.x, POND_CENTER.y, ground), 0.0,
+		"o acude nao e vau: a consulta devolve 0 no centro")
+	eq(map.obstacles.get_count(), 1, "o acude continua um obstaculo")
 
 
 func test_pond_digs_and_blocks_exactly_like_before() -> void:
@@ -277,10 +361,10 @@ func test_minimap_draws_the_channel() -> void:
 # --- The map of the Pantanal ----------------------------------------------------------------------
 
 func test_pantanal_has_a_land_corridor_around_the_corixo() -> void:
-	## The corixo blocks its deep core from end to end, so a herd that picks the field on the other bank would
-	## push against the bank forever (BoarHerd.ensure_crop_target draws the field at random and keeps it for
-	## 90 s). The west tip of the channel stops short of the border, leaving a dry corridor: every spawn zone
-	## has to reach both corn fields by land. Measured on the real ObstacleGrid of the built map.
+	## Since 1.0 the corixo is not an obstacle (the animals ford it), so the steering grid has to be open along
+	## its whole axis. The dry corridor west of the channel tip is kept as a second route: every spawn zone
+	## still reaches both corn fields without ever getting its feet wet, which is what keeps a herd that picked
+	## the far field from pushing against a wall of props. Measured on the real ObstacleGrid of the built map.
 	var scene: PackedScene = need_scene(ScenePaths.map_scene(&"pantanal"))
 	if scene == null:
 		return
@@ -296,14 +380,19 @@ func test_pantanal_has_a_land_corridor_around_the_corixo() -> void:
 	if corixo == null:
 		fail("o mapa nao tem corixo")
 		return
-	# The channel really is a wall: its core is blocked along the whole axis.
-	var blocked: int = 0
+	# The channel is no wall any more: every point of its axis is walkable (and wet, so crossing costs).
+	var free_axis: int = 0
+	var wet_axis: int = 0
+	var bodies: Array[WaterBody] = map.get_water_bodies()
 	var axis_steps: int = int(corixo.get_axis_length() / 4.0)
 	for k: int in axis_steps + 1:
 		var p: Vector2 = corixo.axis_at_length(float(k) * 4.0)
-		if not map.obstacles.is_free(p, AGENT_R):
-			blocked += 1
-	eq(blocked, axis_steps + 1, "o nucleo do corixo bloqueia o eixo inteiro (%d amostras)" % [axis_steps + 1])
+		if map.obstacles.is_free(p, AGENT_R):
+			free_axis += 1
+		if MapRoot.ford_depth_at(bodies, p.x, p.y, map.heightmap.get_height(p.x, p.y)) > 0.3:
+			wet_axis += 1
+	eq(free_axis, axis_steps + 1, "o eixo do corixo esta livre de ponta a ponta (%d amostras)" % [axis_steps + 1])
+	eq(wet_axis, axis_steps + 1, "e tem agua de ponta a ponta (o vau custa velocidade)")
 	var rect: Rect2 = map.get_map_rect().grow(-MAP_EDGE_MARGIN_M)
 	# Dry corridor west of the tip, on the line of the tip.
 	var tip: Vector2 = corixo.axis_point(0)

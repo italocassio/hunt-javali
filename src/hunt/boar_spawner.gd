@@ -241,22 +241,28 @@ func _spawn_boar(type_id: StringName, herd: BoarHerd, wave: int = -1) -> void:
 	boar.wave = wave
 	boar.died.connect(_on_boar_died)
 	_parent.add_child(boar)
-	var pos: Vector2 = herd.anchor
 	# boar.body_scale already carries the type's body_scale_mult (the boss is wider than its weight says).
 	var radius: float = boar.body_scale * Boar.BODY_RADIUS_M
-	for t: int in SPAWN_TRIES:
-		var ang: float = rng.randf_range(0.0, TAU)
-		var p: Vector2 = herd.anchor + Vector2(cos(ang), sin(ang)) * sqrt(rng.randf()) * _spawn_radius
-		p = Steering.clamp_to_rect(p, _world.get_map_rect(), Boar.MAP_MARGIN_M)
-		if _world.obstacles.is_free(p, radius + 0.3):
-			pos = p
-			break
-	boar.start(pos, rng.randf_range(0.0, TAU))
+	boar.start(pick_spawn_point(herd.anchor, radius, rng), rng.randf_range(0.0, TAU))
 	_by_id[id] = boar
 	_alive.append(boar)
 	_alive_ids.append(id)
 	boar_added.emit(boar)
 	GameEvents.boar_spawned.emit(id, type_id, weight)
+
+
+## Birth spot for a body of that radius around the anchor, inside the spawn radius of the zone: free of
+## steering obstacles AND dry land. The water check is not redundant (pantanal 1.0, docs/plano_pantanal.md
+## section 4.1): a corixo is no longer an obstacle — the boars ford it — so without it one could be born in
+## the middle of the channel. Every try blocked falls back to the anchor, as it always did.
+func pick_spawn_point(anchor: Vector2, radius: float, rng: RandomNumberGenerator) -> Vector2:
+	for t: int in SPAWN_TRIES:
+		var ang: float = rng.randf_range(0.0, TAU)
+		var p: Vector2 = anchor + Vector2(cos(ang), sin(ang)) * sqrt(rng.randf()) * _spawn_radius
+		p = Steering.clamp_to_rect(p, _world.get_map_rect(), Boar.MAP_MARGIN_M)
+		if _world.obstacles.is_free(p, radius + 0.3) and _world.get_water_depth_at(p.x, p.y) <= 0.0:
+			return p
+	return anchor
 
 
 func _on_boar_died(boar: Boar) -> void:

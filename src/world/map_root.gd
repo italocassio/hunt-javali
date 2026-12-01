@@ -14,11 +14,12 @@ const BUILDING_MIN_FOOTPRINT_M: float = 1.5
 const POND_BLEND_M: float = 6.0
 const WATER_SURFACE_BELOW_RIM_M: float = 0.3
 const WATER_OBSTACLE_MARGIN_M: float = 0.5
-## Corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1): the obstacle covers only the deep core, so this
-## much of each shallow margin stays walkable. Game decision: the boar stands in the shallows and the hunter
-## has to wet his feet to reach it.
+## Corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1): width of the shallow margin of a channel, kept as
+## the reference of where the water stops being knee deep. A capsule body is NOT a steering obstacle any more
+## (owner decision of 1.0): boars and dogs ford the channel, slowed down and with the body in the water sheet
+## (ford_depth_at / ford_y). Only a pond keeps blocking them.
 const WATER_SHALLOW_BAND_M: float = 1.5
-## Distance between the samples of the water ribbon and of the obstacle circles along a channel axis.
+## Distance between the samples of the water ribbon along a channel axis.
 const CHANNEL_SURFACE_STEP_M: float = 8.0
 ## Spacing of the rim profile of a channel: the surface follows the land at this resolution, so a long corixo
 ## never becomes one plane with levees on the low stretches.
@@ -102,6 +103,20 @@ func get_water_bodies() -> Array[WaterBody]:
 
 
 ## Mud areas under MudZones (pantanal 1.0). Empty on a map without them (Mato Grosso).
+## Axis of a mud zone in global XZ: its polyline offset by the marker, or a single point for a circular zone.
+## Same convention as HazardManager.setup, on purpose: the bog the terrain mask paints (alpha = mud) is the
+## very area where the hunter is slowed down.
+static func mud_zone_axis(zone: HazardZone) -> PackedVector2Array:
+	var at: Vector3 = zone.global_position if zone.is_inside_tree() else zone.position
+	var origin: Vector2 = Vector2(at.x, at.z)
+	if zone.points.is_empty():
+		return PackedVector2Array([origin])
+	var out: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in zone.points:
+		out.append(origin + p)
+	return out
+
+
 func get_mud_zones() -> Array[HazardZone]:
 	var out: Array[HazardZone] = []
 	var holder: Node = get_node_or_null(^"MudZones")
@@ -199,8 +214,9 @@ func build_heightmap() -> void:
 
 
 ## Digs a corixo (pantanal 1.0): the rim comes from the natural terrain on the axis, so the channel follows
-## the land; across it the same bowl profile and the same POND_BLEND_M of the pond. Obstacles are circles
-## along the axis covering only the deep core (WATER_SHALLOW_BAND_M of each margin stays walkable).
+## the land; across it the same bowl profile and the same POND_BLEND_M of the pond. No obstacle is registered:
+## a channel cuts the map from side to side and the animals have to be able to cross it, so they ford it
+## (Boar/Dog read ford_depth_at). A pond still calls obstacles.add_circle in build_heightmap.
 func _dig_channel(w: WaterBody) -> void:
 	var samples: int = w.rim_sample_count(CHANNEL_RIM_STEP_M)
 	var levels: PackedFloat32Array = PackedFloat32Array()
@@ -228,9 +244,30 @@ func _dig_channel(w: WaterBody) -> void:
 			elif s.x < radius + POND_BLEND_M:
 				var k: float = 1.0 - smoothstep(0.0, POND_BLEND_M, s.x - radius)
 				heightmap.set_grid(i, j, lerpf(heightmap.get_grid(i, j), s.y, k))
-	var core: float = maxf(w.radius_m - WATER_SHALLOW_BAND_M, 0.5)
-	for p: Vector2 in _channel_samples(w, maxf(core * 0.8, 1.0)):
-		obstacles.add_circle(p.x, p.y, core)
+
+
+## Metres of fordable water over the ground at (x, z) for whoever walks on the terrain: the deepest capsule
+## body (is_channel) whose surface stands above `ground`; 0 = dry. Ponds are left out on purpose: they stay
+## steering obstacles, so no animal is ever inside one (docs/plano_pantanal.md section 4.1, owner of 1.0).
+## Single source of the query, and no allocation: boars and dogs call it every frame.
+static func ford_depth_at(bodies: Array[WaterBody], x: float, z: float, ground: float) -> float:
+	var deepest: float = 0.0
+	for w: WaterBody in bodies:
+		if not w.is_channel():
+			continue
+		var s: Vector2 = w.sample_xz(x, z)
+		if s.x <= w.radius_m:
+			deepest = maxf(deepest, s.y - WATER_SURFACE_BELOW_RIM_M - ground)
+	return maxf(deepest, 0.0)
+
+
+## Y an animal that fords the water sits at: the dry ground when `depth` is 0 (identical to today, by
+## construction), otherwise sink_m under the waterline, so it wades with the body in the water sheet instead
+## of walking the dug bottom. Shallower than sink_m leaves it on the ground. Shared by Boar and Dog.
+static func ford_y(ground: float, depth: float, sink_m: float) -> float:
+	if depth <= 0.0:
+		return ground
+	return maxf(ground, ground + depth - sink_m)
 
 
 ## Points along the axis of a channel, at most step_m apart, first and last vertex included.
@@ -258,11 +295,16 @@ func build_terrain() -> void:
 		centers.append(w.center_xz())
 		radii.append(w.radius_m)
 		paths.append(w.get_axis_path() if w.is_channel() else PackedVector2Array())
+	var mud_paths: Array[PackedVector2Array] = []
+	var mud_radii: PackedFloat32Array = PackedFloat32Array()
+	for z: HazardZone in get_mud_zones():
+		mud_paths.append(mud_zone_axis(z))
+		mud_radii.append(z.radius_m)
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
 	var mat: Material = AssetLoader.load_resource(ScenePaths.TERRAIN_MATERIAL) as Material
-	terrain.build(heightmap, rects, road_points, road_width_m, centers, radii, mat, paths)
+	terrain.build(heightmap, rects, road_points, road_width_m, centers, radii, mat, paths, mud_paths, mud_radii)
 	_shapes_used = TERRAIN_SHAPES
 
 

@@ -526,7 +526,8 @@ const CLASSES: Array[Dictionary] = [
 	# docs/multiplayer.md 6.5 (F7): the client replica of a host dog. Visual only.
 	{"name": "DogPuppet", "path": "res://src/dogs/dog_puppet.gd", "base": "Node3D", "pkg": "B",
 		"props": ["owner_slot", "breed_id", "state", "health_pct"],
-		"methods": ["setup(p_owner_slot: int, p_breed_id: StringName, xz: Vector2, yaw: float, hm: Heightmap) -> void",
+		# world (pantanal 1.0, optional): the pose fords a corixo like the host's Dog instead of walking the dug bottom
+		"methods": ["setup(p_owner_slot: int, p_breed_id: StringName, xz: Vector2, yaw: float, hm: Heightmap, world: HuntWorld = null) -> void",
 			"get_xz() -> Vector2", "get_yaw() -> float", "get_health_pct() -> float", "is_local_owner() -> bool",
 			"set_local_owner(on: bool) -> void",
 			"push_sample(t_ms: float, xz: Vector2, yaw: float, st: int, health: float) -> void",

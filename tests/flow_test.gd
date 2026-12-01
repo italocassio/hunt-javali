@@ -166,6 +166,7 @@ func _run() -> void:
 	await _case("horde2_result_and_shop", _step_horde2_result)
 	await _case("horde2_shop_back_to_menu", _step_horde_back_to_menu)
 	await _case("pantanal_grab_and_knife_escape", _step_pantanal_grab)
+	await _case("pantanal_boar_and_dog_ford_the_corixo", _step_pantanal_ford)
 	_t.call("cleanup_test_files")
 	if not _finished:
 		_finished = true
@@ -1079,6 +1080,153 @@ func _step_pantanal_grab() -> void:
 	_t.call("ok", lost > 0.0 and lost <= 65.0, "o encontro custou %.1f de vida (teto 65)" % lost)
 	_t.call("ok", player.is_alive(), "nenhum perigo mata de vida cheia")
 	GameEvents.hazard_warning.disconnect(warn_handler)
+	_ended.clear()
+	hunt.debug_force_end(HuntResult.Outcome.ABANDONED)
+	await _wait_scene(ScenePaths.RESULT, 30.0)
+	_t.call("eq", _ended.size(), 1, "hunt_ended 1x")
+
+
+## Pantanal 1.0, owner bug "o cachorro nao atravessa o rio / os javali tambem nao": the corixo stopped being a
+## steering obstacle, so a boar and a dog dropped on one bank have to reach the other one. Both have to wade on
+## the water sheet (never on the dug bottom) and no boar may be born inside the channel.
+func _step_pantanal_ford() -> void:
+	_started_signals = 0
+	_ended.clear()
+	var req: HuntRequest = HuntRequest.make_debug(&"pantanal", 0)
+	req.rng_seed = 20261130
+	req.quality = Ids.Q_LOW
+	req.dog_id = &"foxhound"
+	Router.start_hunt(req)
+	if not await _wait_scene(ScenePaths.HUNT, 30.0):
+		return
+	var hunt: HuntController = _scene() as HuntController
+	if hunt == null:
+		_t.call("fail", "cena HUNT nao e HuntController")
+		return
+	var t0: int = Time.get_ticks_msec()
+	while not hunt.is_world_ready() and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	if not hunt.is_world_ready():
+		_t.call("fail", "mundo do Pantanal nao ficou pronto")
+		return
+	var map: MapRoot = hunt.get_node_or_null(^"Map") as MapRoot
+	var corixo: WaterBody = null
+	if map != null:
+		for w: WaterBody in map.get_water_bodies():
+			if w.is_channel():
+				corixo = w
+	if corixo == null:
+		_t.call("fail", "o Pantanal nao tem corixo")
+		return
+	# Crossing site: the axis sample farthest from the footbridge and from every caiman, so that nothing but
+	# the water stands between the two banks.
+	var bridge: PropSpawn = map.find_prop_spawn(&"footbridge")
+	var bridge_xz: Vector2 = Vector2(bridge.position.x, bridge.position.z) if bridge != null else Vector2(INF, INF)
+	var site: Vector2 = corixo.axis_at_length(corixo.get_axis_length() * 0.5)
+	var across: Vector2 = Vector2(1.0, 0.0)
+	var best: float = -1.0
+	var s: float = 12.0
+	while s <= corixo.get_axis_length() - 12.0:
+		var p: Vector2 = corixo.axis_at_length(s)
+		var clear: float = p.distance_to(bridge_xz)
+		for pid: int in hunt.get_predator_ids():
+			var pa: Vector3 = hunt.get_predator_position(pid)
+			clear = minf(clear, p.distance_to(Vector2(pa.x, pa.z)))
+		if clear > best:
+			best = clear
+			site = p
+			across = (corixo.axis_at_length(s + 4.0) - corixo.axis_at_length(s - 4.0)).orthogonal().normalized()
+		s += 4.0
+	var reach: float = corixo.radius_m + 9.0
+	var from: Vector2 = site + across * reach
+	var to: Vector2 = site - across * reach
+	_t.call("ok", best > 20.0, "travessia a %.0f m da pinguela e do jacare mais proximo" % best)
+	_t.call("eq", hunt.get_ford_depth_at(from.x, from.y), 0.0, "margem de partida seca")
+	_t.call("eq", hunt.get_ford_depth_at(to.x, to.y), 0.0, "margem de chegada seca")
+	_t.call("ok", hunt.get_ford_depth_at(site.x, site.y) > 0.4, "o eixo do corixo tem agua (%.2f m)" % hunt.get_ford_depth_at(site.x, site.y))
+	var player: PlayerBase = hunt.get_player()
+	if player == null:
+		_t.call("fail", "caçada sem jogador")
+		return
+	player.bot_set_enabled(true)
+	# Far away and dry, so the boar crosses without ever perceiving the hunter.
+	var park: Vector2 = Vector2(-120.0, -120.0)
+	player.bot_teleport(Vector3(park.x, hunt.get_height(park.x, park.y) + 0.1, park.y))
+	# --- The boar
+	var ids: PackedInt32Array = hunt.get_alive_boar_ids()
+	if ids.is_empty():
+		_t.call("fail", "nenhum javali vivo para atravessar")
+		return
+	var boar: Boar = hunt.spawner.get_boar(ids[0])
+	var boar_sink: float = Boar.WADE_SINK_M * boar.body_scale
+	boar.herd.wander_end_time = 0.0
+	boar._enter_to_crop()
+	boar.position = Vector3(from.x, hunt.get_height(from.x, from.y), from.y)
+	var boar_wet: int = 0
+	var boar_bottom: float = -INF
+	var boar_over: bool = false
+	var guard: int = 60 * 40
+	while guard > 0 and not hunt.is_hunt_over():
+		guard -= 1
+		if boar.state != Ids.BS_TO_CROP:
+			boar._enter_to_crop()
+		boar._target = to
+		var at: Vector2 = boar.get_xz()
+		var depth: float = hunt.get_ford_depth_at(at.x, at.y)
+		if depth > 0.4:
+			boar_wet += 1
+			var surface: float = corixo.get_rim_at(at.x, at.y) - MapRoot.WATER_SURFACE_BELOW_RIM_M
+			boar_bottom = maxf(boar_bottom, surface - boar_sink - boar.position.y)
+		if (at - site).dot(across) < -corixo.radius_m - 2.0:
+			boar_over = true
+			break
+		await get_tree().process_frame
+	_t.call("ok", boar_over, "o javali atravessou o corixo (%d quadros, %d deles na agua)" % [60 * 40 - guard, boar_wet])
+	_t.call("ok", boar_wet > 0, "entrou na agua no caminho (%d quadros molhados)" % boar_wet)
+	_t.call("ok", boar_bottom <= 0.05, "nunca andou no fundo cavado (pior erro %.2f m)" % boar_bottom)
+	# --- The dog: the hunter waits on the far bank and the dog has to come to him
+	var dogs: Array[Dog] = hunt.get_dogs()
+	if dogs.is_empty():
+		_t.call("fail", "a caçada nao tem cao")
+	else:
+		var dog: Dog = dogs[0]
+		player.bot_teleport(Vector3(to.x, hunt.get_height(to.x, to.y) + 0.1, to.y))
+		player.bot_look_at(Vector3(site.x, hunt.get_height(site.x, site.y), site.y))
+		dog.position = Vector3(from.x, hunt.get_height(from.x, from.y), from.y)
+		var dog_wet: int = 0
+		var dog_bottom: float = -INF
+		var dog_over: bool = false
+		guard = 60 * 40
+		while guard > 0 and not hunt.is_hunt_over():
+			guard -= 1
+			var at: Vector2 = dog.get_xz()
+			var depth: float = hunt.get_ford_depth_at(at.x, at.y)
+			if depth > 0.4:
+				dog_wet += 1
+				var surface: float = corixo.get_rim_at(at.x, at.y) - MapRoot.WATER_SURFACE_BELOW_RIM_M
+				dog_bottom = maxf(dog_bottom, surface - Dog.WADE_SINK_M - dog.position.y)
+			if (at - site).dot(across) < -corixo.radius_m - 2.0:
+				dog_over = true
+				break
+			await get_tree().process_frame
+		_t.call("ok", dog_over, "o cao atravessou o corixo atras do caçador (%d quadros, %d na agua)" % [60 * 40 - guard, dog_wet])
+		_t.call("ok", dog_wet > 0, "o cao entrou na agua (%d quadros molhados)" % dog_wet)
+		_t.call("ok", dog_bottom <= 0.05, "o cao nunca andou no fundo (pior erro %.2f m)" % dog_bottom)
+	# --- Nobody is born in the channel, even with the herd anchor inside the water region
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 424242
+	var anchor: Vector2 = site + across * (corixo.radius_m - 1.0)
+	_t.call("ok", hunt.get_water_depth_at(anchor.x, anchor.y) > 0.0, "a ancora do teste esta dentro da agua")
+	var wet_spawns: int = 0
+	var blocked_spawns: int = 0
+	for i: int in 16:
+		var p: Vector2 = hunt.spawner.pick_spawn_point(anchor, Boar.BODY_RADIUS_M, rng)
+		if hunt.get_water_depth_at(p.x, p.y) > 0.0:
+			wet_spawns += 1
+		if not hunt.obstacles.is_free(p, Boar.BODY_RADIUS_M + 0.3):
+			blocked_spawns += 1
+	_t.call("eq", wet_spawns, 0, "16 sorteios de nascimento, nenhum dentro da agua")
+	_t.call("eq", blocked_spawns, 0, "16 sorteios de nascimento, nenhum dentro de obstaculo")
 	_ended.clear()
 	hunt.debug_force_end(HuntResult.Outcome.ABANDONED)
 	await _wait_scene(ScenePaths.RESULT, 30.0)

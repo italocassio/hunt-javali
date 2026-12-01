@@ -29,13 +29,20 @@ dela, e esta seção é a única memória entre sessões.
 | F1 — mapa jogável, sem perigos | 0.9.12 | **publicada** (2026-11-29) |
 | F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | **publicada** (2026-11-29) |
 | F3 — jacaré | **0.9.16** | **publicada** (2026-11-29) |
-| F4 — sucuri | 0.9.17 | a fazer |
+| **Correções do Pantanal** (fora do plano) | **0.9.17** | **publicada** (2026-11-30) |
+| F4 — sucuri | **0.9.18** | a fazer |
 | F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
 
 **As versões escorregaram em um número.** O plano reservava 0.9.14 para a F3 e 0.9.15 para a F4, mas,
 depois de ele ser escrito, a frente de som gastou **as duas** (0.9.14: os quatro sons da F2 virando gravação;
 0.9.15: os onze ids restantes da biblioteca). A F3 saiu na primeira livre, **0.9.16**, e a F4 sai na 0.9.17.
 A F5 continua sendo a **1.0.0**, que é marco e não contagem.
+
+**E escorregaram outra vez na 0.9.17.** O dono jogou o Pantanal publicado e relatou três bugs: o cão não
+atravessava o rio, o javali também não, e o atoleiro não dava para perceber no chão — só no minimapa. Isso
+não era fase do plano, era defeito do que já estava no ar, e saiu na **0.9.17** (sessão de 2026-11-30):
+corixo deixou de ser obstáculo de steering e o atoleiro virou o canal alfa da máscara do terreno (R4 revista,
+§4.1, §4.2 e §5.1 atualizadas). A F4 passa para a **0.9.18**.
 
 ### 0.1 Obrigações de toda sessão de fase
 1. **Ler primeiro:** este documento inteiro, `CLAUDE.md` e as seções de `docs/arquitetura.md` citadas na fase.
@@ -201,7 +208,7 @@ Resíduos:
 | R1 | **Dano no caçador é julgado na máquina da vítima.** `RemoteHunter.apply_damage` é no-op; o dono do caçador aplica e reporta. Todo perigo segue essa regra: zona (lama, arraia, marimbondo) é 100% local, sem protocolo | `src/player/remote_hunter.gd:178`, `src/boars/boar.gd:985` |
 | R2 | **Nenhum corpo de física novo.** Javalis e cães já andam por steering, sem `CharacterBody3D` (§8.6). Predador segue a mesma regra: posição integrada, Y = `get_height`, presença só por `HitZone` | `docs/arquitetura.md` §8.6, §13.1 ("0 corpos de IA") |
 | R3 | ≤ 200 shapes estáticas, ≤ 165 draw calls típicos, ≤ 6 partículas ativas. Predadores entram no orçamento: **≤ 4 vivos**, ≤ 1200 tris cada | §13.1 |
-| R4 | Javalis e cães tratam água como **obstáculo** do `ObstacleGrid`: não nadam. O jacaré só ameaça o caçador | `src/world/water_body.gd`, §8.6 |
+| R4 | ~~Javalis e cães tratam água como **obstáculo** do `ObstacleGrid`: não nadam.~~ **Revista na 0.9.17** (bug do dono: cão e javali não atravessavam o rio). Vale agora: **açude** (`points` vazio) continua obstáculo e se contorna; **corixo** (cápsula) **não é obstáculo** — javali e cão atravessam **a vau**, com `wading.animal_speed_mult` de velocidade e o corpo na lâmina d'água (`MapRoot.ford_y`). Continuam sem nadar, sem corpo de física e sem registro de rede novo. O jacaré só ameaça o caçador | `src/world/map_root.gd`, `src/boars/boar.gd`, `src/dogs/dog.gd`, §8.6 |
 | R5 | `project.godot` e `export_presets.cfg` são da sessão principal. **Nenhuma ação de input nova**: soltar-se usa o golpe de faca (`fire`) que já existe | `CLAUDE.md` |
 | R6 | Arte 100% procedural. Nenhum PNG novo. O fundo pintado do menu do Pantanal, se houver, vem do dono | `CLAUDE.md` |
 | R7 | Registro novo na rede exige **`PROTOCOL_VERSION` 1 → 2**: cliente antigo ignoraria o registro e dessincronizaria. Conferir na F0 que o lobby recusa versão diferente | `src/core/net_codec.gd:5` |
@@ -365,18 +372,28 @@ em Mato Grosso). A distância passa a ser **distância até a polilinha**, e iss
   de hoje. Custo: 129² amostras × ~12 segmentos ≈ 200 k operações, uma vez na carga.
 - **Malha da água**: círculo continua `PlaneMesh`; corixo vira fita de quads ao longo da polilinha, 0,3 m
   abaixo da borda, 1 draw call. O material `assets/materials/water.tres` não muda.
-- **ObstacleGrid**: círculos ao longo da polilinha, mas **só do núcleo fundo** (`radius_m` menos a faixa rasa).
-  Consequência de jogo, deliberada: **o javali entra na margem rasa** e fica lá fuçando, obrigando o caçador a
-  molhar o pé para acertá-lo. É exatamente a cena que o dono descreveu.
+- **ObstacleGrid**: ~~círculos ao longo da polilinha, só do núcleo fundo~~ — **revisto na 0.9.17**. O corixo
+  do Pantanal corta o mapa de ponta a ponta, então esses círculos eram um **muro**: o cão ficava preso na
+  margem quando o caçador cruzava e javali nenhum chegava ao outro lado (bug relatado pelo dono). Hoje o
+  corixo **não registra obstáculo nenhum** e javali e cão atravessam a vau. A cena que o dono descreveu
+  continua valendo pelo outro lado: atravessar custa velocidade, o bicho fica exposto na água, e quem está
+  na margem rasa segue obrigando o caçador a molhar o pé.
 - **Minimapa** (`minimap_baker`): mesma função de distância; as cores `water`, `water_edge` e `wet` já existem
   em `game.json`.
 
-### 4.2 Vau: o caçador na água (F2)
+### 4.2 Vau: o caçador na água (F2) — e os animais (0.9.17)
 Hoje a água não faz nada com o jogador — ele só desce no terreno cavado. Passa a ter três faixas por
 profundidade (`hazards.json.wading`): seco, **raso** (< 0,4 m: ×0,75, respingo, barulho) e **fundo**
 (≥ 0,9 m: ×0,45, sem corrida, fôlego drenando, mira instável). **Nadar fica fora do escopo**: nenhum corpo
 d'água do mapa passa de 1,8 m e o caçador atravessa a pé (medido na F1: corixo 1,30 m, baía grande 0,90 m,
 baía seca 1,09 m). Isso evita câmera submersa, shader de tela e um estado de movimento inteiro.
+
+**Vau dos animais (0.9.17).** Javali e cão passaram a atravessar o corixo: `wading.animal_speed_mult`
+(0,55, entre o raso e o fundo do caçador) e Y = `MapRoot.ford_y(get_height, ford_depth, sink)`, que põe o
+corpo na lâmina em vez do fundo cavado (`Boar.WADE_SINK_M` 0,45 × `body_scale`, `Dog.WADE_SINK_M` 0,35 —
+escalado no javali para o leitão não submergir e o chefão não raspar). Entrada na água toca `water_splash`,
+só na transição seco→molhado. O limiar de "está na água" reusa `wading.shallow_depth_m`. `BoarSpawner`
+passou a rejeitar ponto molhado no sorteio, porque o `ObstacleGrid` já não protege a água.
 
 **Armadilha achada na F1, obrigatória para a F2:** `HuntWorld.get_water_depth_at(x, z)` é consulta de
 terreno em XZ — **sobre a pinguela ela devolve 1,27 m**, porque embaixo da ponte há água. O efeito de vau tem
@@ -401,7 +418,7 @@ atirar**. Precedente pronto: o estado "no solo" da horda nível 2 já tem entrad
   "version": 1,
   "wading": {"shallow_depth_m": 0.4, "deep_depth_m": 0.9, "shallow_speed_mult": 0.75, "deep_speed_mult": 0.45,
              "deep_blocks_sprint": true, "deep_stamina_drain_per_s": 6.0, "noise_radius_m": 16.0,
-             "deep_sway_mult": 1.5},
+             "deep_sway_mult": 1.5, "animal_speed_mult": 0.55},
   "mud": {"speed_mult": 0.45, "blocks_sprint": true, "stamina_drain_per_s": 8.0, "noise_radius_m": 14.0},
   "stingray": {"max_depth_m": 0.6, "grace_s": 3.0, "chance_per_s": 0.06, "cooldown_s": 20.0,
                "damage": 12.0, "bleed_per_s": 1.5, "bleed_s": 20.0, "bleed_speed_mult": 0.8,
@@ -422,6 +439,9 @@ atirar**. Precedente pronto: o estado "no solo" da horda nível 2 já tem entrad
   ]
 }
 ```
+**Um campo acrescentado na 0.9.17**: `wading.animal_speed_mult` 0,55, a velocidade de javali e cão dentro
+do corixo (§4.2). Nenhum valor antigo mudou.
+
 **Dois campos acrescentados na F2** (nenhum número pode ficar no código, §9.12): `wading.deep_sway_mult`
 1,5 é a mira instável que a §4.2 promete na água funda, e `aim_sway_deg` 0,5 na raiz é quantos graus de
 balanço vale cada 1,0 de `sway_mult` acima de 1. Nenhum valor antigo mudou. A altura do ninho de marimbondo

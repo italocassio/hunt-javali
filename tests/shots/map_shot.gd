@@ -15,6 +15,9 @@ const VIEWS: Array = [
 	["corixo de cima", Vector3(8.0, 24.0, -26.0), Vector3(18.0, 0.0, 16.0)],
 	["roca de la, do outro lado da agua", Vector3(-26.0, 5.0, 38.0), Vector3(-20.0, 1.0, 68.0)],
 	["baia grande", Vector3(-60.0, 10.0, 12.0), Vector3(-80.0, 0.0, 40.0)],
+	# 1.0: the bog has to read as mud from the ground, not only on the minimap (the owner reported it invisible)
+	["atoleiro da vazante", Vector3(-62.0, 3.2, 38.0), Vector3(-36.0, 0.5, 21.0)],
+	["atoleiro do corixo, de perto", Vector3(-6.0, 3.0, -4.0), Vector3(14.0, 0.5, 6.0)],
 	["retiro", Vector3(-68.0, 9.0, -70.0), Vector3(-92.0, 1.0, -94.0)],
 	["acude de mato_grosso", Vector3(-70.0, 8.0, -37.0), Vector3(-70.0, 0.0, -55.0)],
 ]

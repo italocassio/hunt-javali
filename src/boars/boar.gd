@@ -23,6 +23,14 @@ const HIT_RADIUS_PER_SCALE_M: float = 0.6
 const SNOUT_OFFSET_M: float = 0.8
 const EYE_HEIGHT_M: float = 0.6
 const BODY_RADIUS_M: float = 0.35
+## Ford of a corixo (pantanal 1.0, docs/plano_pantanal.md section 4.1): a capsule body is not an obstacle, the
+## boar crosses it. How deep the origin (the feet) sinks under the waterline at scale 1, times body_scale: the
+## water then reaches the same point of the body on a piglet and on the boss, around mid torso
+## (BoarVisualBase.HIT_ZONES body centre 0.52, half height 0.23).
+const WADE_SINK_M: float = 0.45
+## Entering the water splashes at most this often per boar (a herd crossing together must stay cheap).
+const WADE_SPLASH_COOLDOWN_S: float = 2.0
+const WADE_SPLASH_PITCH: float = 0.85
 
 # --- Package tuning (movement feel) ---
 const SEPARATION_WEIGHT: float = 1.2
@@ -136,6 +144,15 @@ var _yaw: float = 0.0
 var _speed: float = 0.0
 var _up: Vector3 = Vector3.UP
 var _radius: float = BODY_RADIUS_M
+# Ford (pantanal 1.0): water over the ground under the boar, memoised for the frame (_move_to and _settle ask
+# for the same point, so there is exactly one query per frame), plus the state the speed and the splash read.
+var _sink_m: float = WADE_SINK_M
+var _wade_mult: float = 1.0
+var _wade_min_depth: float = 0.4
+var _wade_depth: float = 0.0
+var _wade_xz: Vector2 = Vector2(INF, INF)
+var _wading: bool = false
+var _splash_until: float = -INF
 
 # Behaviour
 var _state_time: float = 0.0
@@ -189,7 +206,13 @@ func setup(p_id: int, p_type_id: StringName, p_weight_kg: float, p_herd: BoarHer
 	# (docs/plano_horda_boss.md section 3.2). Body radius, hit zones and snout all follow this scale.
 	body_scale = BoarVisualBase.scale_for_weight(weight_kg) * float(def.get("body_scale_mult", 1.0))
 	_radius = BODY_RADIUS_M * body_scale
+	_sink_m = WADE_SINK_M * body_scale
 	_read_type(def)
+	# Ford of a corixo: how much the water slows the animal and how deep it has to be to count (data only,
+	# docs/plano_pantanal.md section 4.1; the hunter reads the same block).
+	var wading: Dictionary = Data.get_hazards().get("wading", {}) as Dictionary
+	_wade_mult = clampf(float(wading.get("animal_speed_mult", 1.0)), 0.05, 1.0)
+	_wade_min_depth = maxf(float(wading.get("shallow_depth_m", 0.4)), 0.0)
 	_zone_mults = Data.get_boar_rules().get("zone_multipliers", {})
 	var game: Dictionary = Data.get_game()
 	var hunt: Dictionary = game.get("hunt", {})
@@ -211,7 +234,9 @@ func setup(p_id: int, p_type_id: StringName, p_weight_kg: float, p_herd: BoarHer
 ## Places the boar and enters the first state. Call after add_child.
 func start(pos: Vector2, yaw: float) -> void:
 	_yaw = yaw
-	position = Vector3(pos.x, _world.heightmap.get_height(pos.x, pos.y), pos.y)
+	position = Vector3(pos.x, _ford_y(pos.x, pos.y), pos.y)
+	# Born wet (the spawner picks dry ground, so it should not happen): wading already on, and no splash for it.
+	_wading = _wade_depth > 0.0 and _wade_depth >= _wade_min_depth
 	_up = _world.heightmap.get_normal(pos.x, pos.y)
 	_apply_basis()
 	_voice_time = _world.rng.randf_range(GRUNT_MIN_S, GRUNT_MAX_S)
@@ -453,6 +478,7 @@ func _process(delta: float) -> void:
 		return
 	_state_time += delta
 	_speed = 0.0
+	_update_wade()
 	_perception_timer -= delta
 	if _perception_timer <= 0.0:
 		_perception_timer += _perception_interval
@@ -1098,8 +1124,11 @@ func _die(zone: StringName) -> void:
 
 # --- Motion --------------------------------------------------------------------------------------
 
+## Base speed after the wounded penalty and the ford of a corixo (every state goes through here, so the
+## charge is slowed in the water too and _tick_charge still judges "blocked" against the speed it got).
 func _speed_for(base: float) -> float:
-	return base * _wounded_speed_mult if wounded else base
+	var v: float = base * _wounded_speed_mult if wounded else base
+	return v * _wade_mult if _wading else v
 
 
 ## Steers toward `desired` (unit XZ direction) with herd separation and obstacle avoidance.
@@ -1130,12 +1159,12 @@ func _face(point: Vector2, delta: float, rate_frac: float) -> void:
 func _move_to(pos: Vector2) -> void:
 	var p: Vector2 = Steering.clamp_to_rect(pos, _world.get_map_rect(), MAP_MARGIN_M)
 	p = _world.obstacles.resolve(p, _radius)
-	position = Vector3(p.x, _world.heightmap.get_height(p.x, p.y), p.y)
+	position = Vector3(p.x, _ford_y(p.x, p.y), p.y)
 
 
-## Keeps the feet on the ground and tilts the body with the slope.
+## Keeps the feet on the ground (or the body in the water sheet of a corixo) and tilts it with the slope.
 func _settle(delta: float) -> void:
-	position.y = _world.heightmap.get_height(position.x, position.z)
+	position.y = _ford_y(position.x, position.z)
 	var n: Vector3 = _world.heightmap.get_normal(position.x, position.z)
 	_up = _up.lerp(n, clampf(TILT_LERP_PER_S * delta, 0.0, 1.0)).normalized()
 	_apply_basis()
@@ -1143,6 +1172,33 @@ func _settle(delta: float) -> void:
 
 func _apply_basis() -> void:
 	basis = basis_for(_yaw, _up)
+
+
+# --- Ford (pantanal 1.0, docs/plano_pantanal.md section 4.1) --------------------------------------
+
+## Water over the ground at (x, z), memoised for the point: _move_to and _settle land on the same XZ, so a
+## boar costs one query per frame. Dry (and every map without a corixo) answers 0 with no work at all.
+func _wade_depth_at(x: float, z: float) -> float:
+	if x != _wade_xz.x or z != _wade_xz.y:
+		_wade_xz = Vector2(x, z)
+		_wade_depth = _world.get_ford_depth_at(x, z)
+	return _wade_depth
+
+
+## Y of the body at (x, z): the terrain when dry — the exact value of before — or the waterline minus the sink.
+func _ford_y(x: float, z: float) -> float:
+	return MapRoot.ford_y(_world.heightmap.get_height(x, z), _wade_depth_at(x, z), _sink_m)
+
+
+## Ford state of this frame: the speed penalty while the water is at least knee deep, and one splash when it
+## gets in (nothing while it stays in, nothing when it walks out).
+func _update_wade() -> void:
+	var depth: float = _wade_depth_at(position.x, position.z)
+	var wading: bool = depth > 0.0 and depth >= _wade_min_depth
+	if wading and not _wading and _now() >= _splash_until:
+		_splash_until = _now() + WADE_SPLASH_COOLDOWN_S
+		Sfx.play_3d(&"water_splash", global_position, QUIET_DB, WADE_SPLASH_PITCH)
+	_wading = wading
 
 
 func _spread_point(center: Vector2, radius: float, rect: Rect2) -> Vector2:

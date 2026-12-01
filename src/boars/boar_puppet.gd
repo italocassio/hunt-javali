@@ -23,6 +23,10 @@ var wounded: bool = false
 var alive: bool = true
 
 var _hm: Heightmap = null
+## Only get_height and get_water_depth_at are used, for the pose: null leaves the puppet on the terrain Y.
+var _world: HuntWorld = null
+## Ford of a corixo (pantanal 1.0): the same sink as the host's Boar, scaled by body_scale.
+var _sink_m: float = Boar.WADE_SINK_M
 var _visual: BoarVisualBase = null
 var _zones: Array[HitZone] = []
 var _zone_mults: Dictionary = {}
@@ -45,16 +49,20 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()   # cosmetic only 
 
 
 ## horde_level: the hunt's horde level (HuntWorld.get_horde_level; 0 = contract): its boar_overrides set the charge damage.
-func setup(p_id: int, p_type_id: StringName, p_weight_kg: float, xz: Vector2, yaw: float, hm: Heightmap, horde_level: int = 0) -> void:
+## world (pantanal 1.0): only for the pose, so a boar fording a corixo rides the water sheet here exactly as it
+## does on the host; null (tests that build a puppet alone) keeps the terrain Y of before.
+func setup(p_id: int, p_type_id: StringName, p_weight_kg: float, xz: Vector2, yaw: float, hm: Heightmap, horde_level: int = 0, world: HuntWorld = null) -> void:
 	boar_id = p_id
 	type_id = p_type_id
 	weight_kg = p_weight_kg
 	_hm = hm
+	_world = world
 	name = "BoarPuppet_%d" % boar_id
 	var def: Dictionary = Data.get_horde_boar_type(type_id, horde_level)
 	# body_scale_mult (optional, default 1.0): same scale as the host's Boar, so the zones and the charge
 	# reach match (docs/plano_horda_boss.md section 3.2).
 	body_scale = BoarVisualBase.scale_for_weight(weight_kg) * float(def.get("body_scale_mult", 1.0))
+	_sink_m = Boar.WADE_SINK_M * body_scale
 	_charge_damage = float(def.get("charge_damage", 0.0))
 	_knockback_mps = float(Data.get_game().get("player", {}).get("knockback_mps", _knockback_mps))
 	_zone_mults = Data.get_boar_rules().get("zone_multipliers", {})
@@ -279,8 +287,19 @@ func _apply_st(st: int) -> void:
 				Sfx.play_3d(&"boar_squeal", global_position, Boar.QUIET_DB, _voice_pitch())
 
 
+## Feet on the ground, or the body in the water sheet while it fords a corixo (pantanal 1.0): the host's Boar
+## uses MapRoot.ford_y, and without the same rule here the client would see the boar walking the dug bottom
+## (1.3 m under the surface of the channel), that is, drowned. HuntWorld.get_water_depth_at is the right query
+## for an animal: it is the water over the GROUND, and these never stand on the footbridge.
 func _apply_pose() -> void:
-	var y: float = _hm.get_height(_xz.x, _xz.y) if _hm != null else 0.0
+	var ground: float = 0.0
+	if _hm != null:
+		ground = _hm.get_height(_xz.x, _xz.y)
+	elif _world != null:
+		ground = _world.get_height(_xz.x, _xz.y)
+	var y: float = ground
+	if _world != null:
+		y = MapRoot.ford_y(ground, _world.get_water_depth_at(_xz.x, _xz.y), _sink_m)
 	position = Vector3(_xz.x, y, _xz.y)
 	basis = Boar.basis_for(_yaw, _up)
 

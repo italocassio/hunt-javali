@@ -3,6 +3,22 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 0.9.18 — 02/12/2026
+
+**A sucuri chegou ao Pantanal.** O jacaré manda no corixo; a margem das baías agora tem dona.
+
+- **Sucuri enrodilhada no piri.** Ela não persegue ninguém: fica parada na beira da baía esperando quem
+  chegar perto demais.
+- **Assobio a seis metros.** O aviso vem antes do bote, como todo perigo do Pantanal — dá tempo de
+  contornar.
+- **O bote é curto e esquivável.** Meio segundo de telegrafia e só pega dentro de dois passos. Quem recua
+  a tempo escapa sem levar nada, e ela volta a esperar.
+- **Presa igual à do jacaré.** Agarrou, aperta e arrasta devagar para a água. Sai na faca, se debatendo ou
+  com o companheiro atirando.
+- **Uma vez enfrentada, aquele ponto está resolvido.** A sucuri agarra uma vez só.
+- **Dois esconderijos, uma cobra.** Os contratos 3, 4 e 5 trazem uma sucuri, sorteada entre os dois pontos
+  de margem — você não sabe qual.
+
 ## 0.9.17 — 01/12/2026
 
 **Três defeitos do Pantanal, relatados por quem jogou.** O corixo tinha virado um muro invisível e o

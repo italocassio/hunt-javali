@@ -376,6 +376,69 @@ func test_every_pantanal_contract_declares_its_hazards() -> void:
 		ok(h is Dictionary and not (h as Dictionary).is_empty(), "contrato %d do Pantanal declara perigos" % ci)
 
 
+## Predators a manager builds over `map` for the `hazards` block with run_predators on: totals, per kind, and homes.
+func _predator_count(map: MapRoot, hazards: Dictionary, seed_value: int) -> Dictionary:
+	var hunter: StubHunter = StubHunter.new()
+	track(hunter)
+	var mgr: HazardManager = HazardManager.new()
+	track(mgr)
+	var world: HuntWorld = HuntWorld.new()
+	track(world)
+	mgr.setup(world, map, hunter, {"hazards": hazards}, seed_value, true)
+	mgr.set_physics_process(false)
+	var out: Dictionary = {"total": mgr.get_predators().size(), "caiman": 0, "anaconda": 0, "caiman_homes": [], "snake_homes": []}
+	for p: Predator in mgr.get_predators():
+		p.set_process(false)
+		out[String(p.kind)] = int(out[String(p.kind)]) + 1
+		(out["caiman_homes" if p.kind == Ids.H_CAIMAN else "snake_homes"] as Array).append(p.get_xz())
+	return out
+
+
+## F4: the anaconda of each Pantanal contract comes from the contract (0, 0, 1, 1, 1) and the contract 5 closes at the
+## 4 predators the network budget allows (3 caimans + 1 anaconda).
+func test_pantanal_contracts_build_the_declared_predators() -> void:
+	var map: MapRoot = _load_map(&"pantanal")
+	if map == null:
+		return
+	var expected_snakes: Array[int] = [0, 0, 1, 1, 1]
+	eq(Data.get_contract_count(&"pantanal"), expected_snakes.size(), "o Pantanal tem 5 contratos")
+	for ci: int in expected_snakes.size():
+		var declared: Dictionary = Data.get_contract(&"pantanal", ci).get("hazards", {}) as Dictionary
+		eq(int(declared.get("anaconda", -1)), expected_snakes[ci], "contrato %d declara %d sucuri(s)" % [ci + 1, expected_snakes[ci]])
+		for seed_value: int in [SEED_A, SEED_B, 1, 99]:
+			var built: Dictionary = _predator_count(map, declared, seed_value)
+			eq(int(built["anaconda"]), expected_snakes[ci], "contrato %d, semente %d: %d sucuri(s)" % [ci + 1, seed_value, expected_snakes[ci]])
+			eq(int(built["caiman"]), int(declared.get("caiman", 0)), "contrato %d, semente %d: jacares" % [ci + 1, seed_value])
+			ok(int(built["total"]) <= NetCodec.MAX_PREDATORS_PER_HUNT, "contrato %d: no maximo %d predadores" % [ci + 1, NetCodec.MAX_PREDATORS_PER_HUNT])
+	var last: Dictionary = _predator_count(map, Data.get_contract(&"pantanal", 4).get("hazards", {}) as Dictionary, SEED_A)
+	eq(int(last["total"]), NetCodec.MAX_PREDATORS_PER_HUNT, "o contrato 5 fecha em 4 predadores: 3 jacares e 1 sucuri")
+
+
+## F4, RNG order is contract: the caiman draw runs first and the anaconda after it, so adding an anaconda to a
+## contract never moves a caiman, and the same seed gives the same snake.
+func test_the_anaconda_draw_never_moves_a_caiman() -> void:
+	var map: MapRoot = _load_map(&"pantanal")
+	if map == null:
+		return
+	var spots: Array = []
+	for at: Vector3 in map.get_hazard_spots(Ids.H_ANACONDA):
+		spots.append(Vector2(at.x, at.z))
+	for seed_value: int in [SEED_A, SEED_B, 1, 2, 3, 99]:
+		var with_snake: Dictionary = _predator_count(map, {"caiman": 2, "anaconda": 1}, seed_value)
+		var without: Dictionary = _predator_count(map, {"caiman": 2, "anaconda": 0}, seed_value)
+		eq(with_snake["caiman_homes"], without["caiman_homes"], "semente %d: os mesmos jacares com e sem sucuri" % seed_value)
+		eq((with_snake["snake_homes"] as Array).size(), 1, "semente %d: uma sucuri" % seed_value)
+		ok(spots.has((with_snake["snake_homes"] as Array)[0]), "semente %d: a sucuri nasce num HazardSpot do mapa" % seed_value)
+		var again: Dictionary = _predator_count(map, {"caiman": 2, "anaconda": 1}, seed_value)
+		eq(again["snake_homes"], with_snake["snake_homes"], "semente %d: mesma semente, mesma sucuri" % seed_value)
+	# Both spots are valid, and across seeds both get drawn (the draw is a real shuffle).
+	var seen: Dictionary = {}
+	for seed_value: int in 16:
+		var built: Dictionary = _predator_count(map, {"caiman": 0, "anaconda": 1}, seed_value)
+		seen[(built["snake_homes"] as Array)[0]] = true
+	eq(seen.size(), 2, "as duas baias aparecem com sementes diferentes")
+
+
 # --- 4. Stingray -----------------------------------------------------------------------------------------------------
 
 ## Ticks in the shallows until the first sting; returns the tick index, or -1.

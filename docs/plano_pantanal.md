@@ -30,7 +30,7 @@ dela, e esta seção é a única memória entre sessões.
 | F2 — perigos sem IA (+ perneira na loja) | 0.9.13 | **publicada** (2026-11-29) |
 | F3 — jacaré | **0.9.16** | **publicada** (2026-11-29) |
 | **Correções do Pantanal** (fora do plano) | **0.9.17** | **publicada** (2026-11-30) |
-| F4 — sucuri | **0.9.18** | a fazer |
+| F4 — sucuri | **0.9.18** | **publicada** (2026-12-02) |
 | F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
 
 **As versões escorregaram em um número.** O plano reservava 0.9.14 para a F3 e 0.9.15 para a F4, mas,
@@ -198,6 +198,67 @@ Resíduos:
   do contrato segue ignorado. O `Predator` já é genérico para ela (`stalk_speed_mps` 0, `single_use`,
   `trigger_radius_m`, `retreat_s` 999): **a F4 não deve escrever lógica de presa nenhuma**, só montar o bicho
   a partir do `HazardSpot` em vez do `Marker3D` de `PredatorSpawns`.
+
+**F4 (publicada em 0.9.18, 2026-12-02).** A sucuri: montada a partir do `HazardSpot`, som por espécie,
+visual novo e o `map_shot` enxergando predador. Suítes: `check_scripts` 19/19, `unit_tests` 680/680,
+`flow_test` 26/26, `playthrough` 23/23, `net_unit` 19/19. Rede intocada: `PROTOCOL_VERSION` continua **2**
+(a sucuri já estava em `NetCodec.PREDATOR_KINDS` desde a F0). Nenhum número de `data/hazards.json` mudou,
+e nenhuma lógica de presa nova foi escrita.
+
+Decisões de integração desta fase, que valem como contrato daqui para a frente:
+- **A F3 não tinha generalizado três coisas**, e as três foram corrigidas no `Predator` com o mesmo
+  predicado, "emboscador" = `stalk_speed_mps <= 0`:
+  1. **`_give_up()`** (novo): o emboscador que perde o alvo volta a `submerged` **ainda armado**, em vez de
+     ir para `retreat`. Sem isso, `retreat_s` 999 fazia com que **passar a 7 m da baía e seguir caminho
+     desarmasse a sucuri para sempre, sem o jogador nunca a ter visto**. Quem nunca saiu de casa não recua.
+     O jacaré não mudou.
+  2. **`_submersion_for`**: o emboscador é sempre `SUB_LAND`. Sem isso a sucuri da Baía Grande, que fica
+     0,37 m **dentro** da região de água, teria submersão 1,0 — invisível. O jacaré não mudou.
+  3. **`_tick_hold`**: o arrasto busca `_axis_point_near(_xz)` (o eixo da água) em vez de `_home`. É a
+     **única** que mexe no jacaré. O comentário da função já prometia "drags towards the middle of the
+     water"; para o jacaré, cuja casa é dentro da água, dá quase o mesmo, mas a casa da sucuri é a margem e
+     arrastar para casa levaria a vítima **para fora** da água. Há teste de que o arrasto dos dois termina
+     dentro da água, nos dois pontos reais do mapa.
+- **A esquiva do bote não desarma a sucuri** (`_give_up` cobre também o bote perdido e o alvo que morre
+  durante o bote). Com 0,5 s de telegrafia e 1,8 m de alcance, esquivar é fácil: se desarmasse, o perigo
+  sumiria sem custar nada. Só o **agarrão** gasta o `single_use`. Trocar isso é trocar o corpo de
+  `_give_up`, e há teste cobrindo os dois lados.
+- **A sucuri nasce do `HazardSpot`; o jacaré continua no `PredatorSpawns`.** `_water_at` (que exige
+  `is_inside_xz`) não serve a ela: medido, `SucuriBaiaSeca` fica **1,00 m fora** da borda da Baía Seca e
+  seria descartada. O auxiliar novo `_water_near(at, margin)` pega o corpo d'água mais próximo com borda a
+  ≤ `shore_margin_m` (6,0 na sucuri).
+- **Ordem do RNG:** o embaralho do jacaré roda primeiro e idêntico ao da F3, e o da sucuri só roda quando o
+  contrato pede sucuri. Logo os contratos 1 e 2 mantêm o sorteio da arraia da F3; **nos contratos 3 a 5 o
+  rolo da arraia muda**, porque o sorteio da sucuri consome o mesmo `_rng`. Sem um RNG separado não dá para
+  evitar, e a arraia é aleatória de propósito.
+- **O aviso a 6 m saiu de graça, sem código.** Com `notice_depth_m` 0,0 a sucuri entra em `stalk` assim que
+  há caçador alcançável, `_tick_stalk` chama `_warn` todo quadro e o `_warn` já filtra por `warn_radius_m`.
+  O bote só acontece dentro de `trigger_radius_m`, porque `_lunge_range()` com `lunge_speed_mps` 0 cai nele.
+- **Som por espécie:** `Predator.SOUNDS[kind] = {hiss, bite, death}` no lugar dos três ids fixos em
+  `caiman_*`. Ids novos `snake_hiss`, `snake_bite` e `snake_death`, gravados no ElevenLabs.
+- **`tests/shots/map_shot.gd` enxerga predador** (`--predator=<kind>`, `--predator-state=<estado>`): monta
+  `Predator` de verdade nos pontos reais, com um mundo mínimo, e acrescenta 2 vistas por bicho. Sem o
+  argumento novo os 8 tiros de sempre saem idênticos. **Fecha o resíduo da F3:** a sucuri foi vista na água
+  de verdade antes de publicar, nos dois pontos.
+
+Resíduos:
+- **A sucuri aparece no barro pelado, não no piri.** Olhada nos dois pontos com o `map_shot`: o
+  `reed_clump` é sorteado pela `FloraZone` de margem e não há moita garantida no ponto. Ela se lê bem
+  (novelo verde-oliva com faixas pretas, cabeça erguida, 774 tris), mas o "escondida no piri" do plano é
+  fala, não imagem. O conserto é o mesmo do ninho de marimbondo da F2: o asset traz a própria moita.
+- **Nada foi ouvido.** Headless não toca som; os três MP3 novos só foram conferidos como arquivo
+  (128 kbps, 44,1 kHz, estéreo) e por `test_assets`.
+- **`snake_bite` saiu com 3,0 s**, não com os 0,9 s pedidos ao modelo, e o MCP gerou os três com
+  `prompt_influence` 0,3, não com os 0,6 que o `_about` do `sfx_prompts.json` descreve (o MCP não expõe
+  esse parâmetro). As durações reais e o 0,3 estão registrados nas três entradas da folha.
+- **Animação só vista em quadro parado.** O `map_shot` congela o estado; `hold`, `lunge` e a morte nunca
+  rodaram em movimento. O `art-director` sinalizou como pontos frágeis a cauda (pode ler como espinho vista
+  de trás), os gomos do pescoço e a mandíbula muito aberta no bote.
+- **`mobile_probe.py` e desempenho na Web não rodaram.** A F4 não mexe em toque nem em rede, e cada sucuri
+  é 774 tris + 2 `HitZone`.
+- **Encontros repetidos continuam sem balanceamento**, como na F3: a sucuri rearma depois de uma esquiva e
+  ninguém mediu quem insiste em voltar.
+- **O HUD do aliado continua sem "aliado preso"** — resíduo da F3, não tocado aqui.
 
 ---
 
@@ -716,7 +777,7 @@ tiro vira o golpe de faca). Suba config/version para 0.9.14, publique main + gh-
 limpo, e feche atualizando a seção 0 do plano.
 ```
 
-### Prompt da F4 — sucuri (jogo 0.9.17)
+### Prompt da F4 — sucuri (jogo 0.9.18)
 ```text
 Leia docs/plano_pantanal.md inteiro antes de qualquer coisa, e também CLAUDE.md. Rode a F4 e só a F4.
 
@@ -737,7 +798,7 @@ Antes de publicar, veja o bicho renderizado: a F3 fechou sem nunca olhar o jacar
 tests/shots/map_shot.tscn monta só o MapRoot, sem HazardManager e sem predador. Estenda-o, ou faça um shot
 da caçada, e olhe a sucuri na água de verdade.
 
-Valide com os comandos da seção 8. Suba config/version para 0.9.17, publique main + gh-pages a partir de
+Valide com os comandos da seção 8. Suba config/version para 0.9.18, publique main + gh-pages a partir de
 worktree limpo, e feche atualizando a seção 0 do plano.
 ```
 

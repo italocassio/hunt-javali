@@ -9,7 +9,9 @@ const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", 
 	# pantanal 1.0 (F2): the hazard sounds have recorded files (like every id); they stay lazy so a missing file never runs the whole startup group
 	&"wasp_swarm", &"water_splash", &"mud_step", &"sting_hit",
 	# pantanal 1.0 (F3): the caiman, same rule
-	&"caiman_hiss", &"caiman_bite", &"caiman_death"]
+	&"caiman_hiss", &"caiman_bite", &"caiman_death",
+	# pantanal 1.0 (F4): the anaconda, same rule
+	&"snake_hiss", &"snake_bite", &"snake_death"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",
 	&"ui_error", &"ui_coin"]
@@ -42,6 +44,9 @@ static func build_lazy(id: StringName) -> AudioStreamWAV:
 		&"caiman_hiss": return _caiman_hiss()
 		&"caiman_bite": return _caiman_bite()
 		&"caiman_death": return _caiman_death()
+		&"snake_hiss": return _snake_hiss()
+		&"snake_bite": return _snake_bite()
+		&"snake_death": return _snake_death()
 	return null
 
 
@@ -294,3 +299,31 @@ static func _caiman_death() -> AudioStreamWAV:
 	SynthDsp.noise(b, 1.3, 0.45, 0.55, 0.15, 0.4, 0.05, 0.004)
 	SynthDsp.tone(b, 1.3, 0.2, 130.0, 60.0, 0.5, 0.07, SynthDsp.SHAPE_SINE, 0.003)
 	return SynthDsp.to_stream(b, 0.75)
+
+
+## Snake hiss, ~1.3 s: a steady sibilant rush of air, a faint dry rasp of scales at the start. Reptile only, no rattle.
+static func _snake_hiss() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(1.3)
+	SynthDsp.noise(b, 0.0, 1.2, 0.5, 0.12, 0.8, 0.5, 0.25)
+	SynthDsp.noise(b, 0.0, 0.2, 0.2, 0.02, 0.55, 0.2, 0.05, 40.0, 0.7)
+	return SynthDsp.to_stream(b, 0.65)
+
+
+## Snake bite, ~0.9 s: a fast rush of scales through reeds, a soft heavy thud, one wet snap and a short tightening creak.
+static func _snake_bite() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.95)
+	SynthDsp.noise(b, 0.0, 0.25, 0.4, 0.06, 0.8, 0.4, 0.02)
+	SynthDsp.tone(b, 0.2, 0.15, 110.0, 55.0, 0.5, 0.06, SynthDsp.SHAPE_SINE, 0.004)
+	SynthDsp.noise(b, 0.3, 0.03, 0.6, 0.01, 0.9, 0.5, 0.0005)
+	SynthDsp.tone(b, 0.45, 0.35, 190.0, 140.0, 0.12, 0.15, SynthDsp.SHAPE_SAW, 0.05, 20.0, 0.5, 4.0, 0.02)
+	return SynthDsp.to_stream(b, 0.75)
+
+
+## Snake death, ~1.8 s: one long weakening hiss, loose coils slumping onto mud, a last dry rasp.
+static func _snake_death() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(1.85)
+	SynthDsp.noise(b, 0.0, 1.0, 0.45, 0.1, 0.7, 0.45, 0.15)
+	SynthDsp.noise(b, 0.9, 0.3, 0.5, 0.15, 0.4, 0.05, 0.003)
+	SynthDsp.tone(b, 0.9, 0.2, 100.0, 50.0, 0.45, 0.07, SynthDsp.SHAPE_SINE, 0.004)
+	SynthDsp.noise(b, 1.35, 0.35, 0.15, 0.04, 0.5, 0.1, 0.05, 30.0, 0.8)
+	return SynthDsp.to_stream(b, 0.7)

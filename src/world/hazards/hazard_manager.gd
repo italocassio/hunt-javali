@@ -11,9 +11,9 @@ extends Node3D
 ##
 ## F3: it also owns the predators (src/world/hazards/predator.gd). They are built only when `run_predators` is true
 ## (offline and host; a network client gets PredatorPuppet from the HuntReplica instead), one per Marker3D of
-## PredatorSpawns that falls inside a WaterBody, drawn with this manager's RNG, up to the count the contract
-## declares and never past NetCodec.MAX_PREDATORS_PER_HUNT. The Predator runs in its own _process at full rate;
-## only the zone hazards tick at 10 Hz.
+## PredatorSpawns that falls inside a WaterBody (caiman) or per HazardSpot of the anaconda (F4), drawn with this
+## manager's RNG, up to the count the contract declares and never past NetCodec.MAX_PREDATORS_PER_HUNT.
+## The Predator runs in its own _process at full rate; only the zone hazards tick at 10 Hz.
 ##
 ## Every balance number comes from data/hazards.json (Data.get_hazards()).
 
@@ -28,9 +28,10 @@ const WASP_FX: StringName = &"wasp_swarm"
 const WASP_FX_HEIGHT_M: float = 1.3
 const SOUND_STING: StringName = &"sting_hit"
 const NEST_KIND: StringName = &"wasp_nest"
-## F3: predator kinds this manager spawns from the contract, in the order of NetCodec.PREDATOR_KINDS. The anaconda
-## is read here too (its count is 0 in every contract until F4 places it on its HazardSpot).
-const PREDATOR_KINDS: Array[StringName] = [Ids.H_CAIMAN]
+## Predator kinds this manager spawns from the contract, in the order of NetCodec.PREDATOR_KINDS. The caiman (F3) is
+## placed on the PredatorSpawns markers, the anaconda (F4) on the HazardSpots of its kind. Order matters: it is the
+## order of the RNG draws (see _spawn_predators).
+const PREDATOR_KINDS: Array[StringName] = [Ids.H_CAIMAN, Ids.H_ANACONDA]
 
 ## A predator died: the HuntController pays nothing (reward_money 0) and the host sends EV_PREDATOR_DEATH.
 signal predator_died(predator: Predator)
@@ -197,30 +198,37 @@ func get_bleed_left_s() -> float:
 
 # --- Predators (F3) ----------------------------------------------------------------------------------------------
 
-## One predator per drawn spawn marker: the markers of PredatorSpawns that fall inside a WaterBody, shuffled with
-## this manager's RNG so the same seed always gives the same corixo. Never more than the contract declares and
-## never more than NetCodec.MAX_PREDATORS_PER_HUNT in total (data_registry already refuses a contract above it).
+## One predator per drawn spawn point, never more than the contract declares and never more than
+## NetCodec.MAX_PREDATORS_PER_HUNT in total (data_registry already refuses a contract above it). Each species has its
+## own source of points (F4): the caiman comes from the Marker3D of PredatorSpawns that fall inside a WaterBody, the
+## anaconda from the HazardSpots of its kind, bound to the nearest WaterBody within its shore_margin_m.
+## Every pool is shuffled with this manager's RNG, so the same seed always gives the same corixo.
+## RNG ORDER IS CONTRACT: the caiman draw runs first and exactly as in F3, so a seed keeps giving the same caimans;
+## the anaconda draw comes after it, and only when the contract asks for one (the stingray roll shares this stream,
+## so a contract without an anaconda must leave it as untouched as before).
 func _spawn_predators(declared: Dictionary) -> void:
-	var spots: PackedVector3Array = _map.get_predator_spawns()
-	if spots.is_empty():
-		return
-	var order: PackedInt32Array = PackedInt32Array()
-	for i: int in spots.size():
-		order.append(i)
-	for i: int in range(order.size() - 1, 0, -1):     # Fisher-Yates with the hunt's own stream
-		var j: int = _rng.randi_range(0, i)
-		var tmp: int = order[i]
-		order[i] = order[j]
-		order[j] = tmp
-	var next: int = 0
 	for kind: StringName in PREDATOR_KINDS:
 		var wanted: int = maxi(int(declared.get(String(kind), 0)), 0)
+		var from_spots: bool = kind == Ids.H_ANACONDA
+		var spots: PackedVector3Array = _map.get_hazard_spots(kind) if from_spots else _map.get_predator_spawns()
+		if spots.is_empty() or (from_spots and wanted <= 0):
+			continue
+		var order: PackedInt32Array = PackedInt32Array()
+		for i: int in spots.size():
+			order.append(i)
+		for i: int in range(order.size() - 1, 0, -1):     # Fisher-Yates with the hunt's own stream
+			var j: int = _rng.randi_range(0, i)
+			var tmp: int = order[i]
+			order[i] = order[j]
+			order[j] = tmp
+		var margin: float = float(Data.get_predator_def(kind).get("shore_margin_m", 0.0))
+		var next: int = 0
 		while wanted > 0 and next < order.size() and _predators.size() < NetCodec.MAX_PREDATORS_PER_HUNT:
 			var at: Vector3 = spots[order[next]]
 			next += 1
-			var water: WaterBody = _water_at(at)
+			var water: WaterBody = _water_near(at, margin) if from_spots else _water_at(at)
 			if water == null:
-				continue      # a marker outside every body: not a place for a predator
+				continue      # a point with no water to belong to: not a place for a predator
 			_add_predator(kind, water, Vector2(at.x, at.z))
 			wanted -= 1
 
@@ -241,6 +249,20 @@ func _water_at(at: Vector3) -> WaterBody:
 		if w.is_inside_xz(at.x, at.z):
 			return w
 	return null
+
+
+## F4: the water body NEAREST to the point whose edge is at most `margin` metres away (inside counts as 0), null when
+## none is. The anaconda waits on the bank, so its HazardSpot is not required to fall inside the water region: the
+## Baia Seca one is 1.00 m outside its edge, the Baia Grande one 0.37 m inside.
+func _water_near(at: Vector3, margin: float) -> WaterBody:
+	var best: WaterBody = null
+	var best_d: float = INF
+	for w: WaterBody in _water:
+		var edge: float = maxf(w.distance_xz(at.x, at.z) - w.radius_m, 0.0)
+		if edge <= margin and edge < best_d:
+			best_d = edge
+			best = w
+	return best
 
 
 ## Ids of the live predators, in placement order (the id is the one that goes on the wire).

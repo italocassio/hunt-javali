@@ -1,8 +1,9 @@
 class_name Predator
 extends Node3D
-## One biome predator of the hazards front (docs/plano_pantanal.md sections 3, 4.3 and 5.1): the caiman now,
-## the anaconda later. Host / solo only: on a network client the HazardManager builds no Predator at all and the
-## HuntReplica shows a PredatorPuppet instead.
+## One biome predator of the hazards front (docs/plano_pantanal.md sections 3, 4.3 and 5.1): the caiman (F3) and
+## the anaconda (F4, an "ambusher": stalk_speed_mps 0, single_use, it never moves and waits on the bank).
+## Host / solo only: on a network client the HazardManager builds no Predator at all and the HuntReplica shows a
+## PredatorPuppet instead.
 ##
 ## No physics body (R2, docs/arquitetura.md section 8.6): XZ is integrated by hand with src/boars/steering.gd,
 ## Y comes from HuntWorld.get_height and from the waterline of its WaterBody, and the only presence it has in
@@ -34,9 +35,14 @@ signal died(predator: Predator)
 signal held_changed(predator: Predator, victim_slot: int, on: bool)
 
 # --- Sounds (docs/plano_pantanal.md: ids owned by the art-director; absent ids are simply not played) ---
-const SOUND_HISS: StringName = &"caiman_hiss"
-const SOUND_BITE: StringName = &"caiman_bite"
-const SOUND_DEATH: StringName = &"caiman_death"
+# F4: one set per species. A kind or an id that is not here (or has no file) is simply not played (Sfx.has_sound).
+const SOUND_HISS: StringName = &"hiss"
+const SOUND_BITE: StringName = &"bite"
+const SOUND_DEATH: StringName = &"death"
+const SOUNDS: Dictionary = {
+	Ids.H_CAIMAN: {&"hiss": &"caiman_hiss", &"bite": &"caiman_bite", &"death": &"caiman_death"},
+	Ids.H_ANACONDA: {&"hiss": &"snake_hiss", &"bite": &"snake_bite", &"death": &"snake_death"},
+}
 
 # --- Visual submersion per state (docs/arquitetura.md section 7.14, not balance) ---
 const SUB_SUBMERGED: float = 1.0
@@ -290,15 +296,12 @@ func _warn(target: PlayerBase) -> void:
 		return
 	_warned = true
 	GameEvents.hazard_warning.emit(kind, global_position)
-	_play(SOUND_HISS)
+	_play_sound(SOUND_HISS)
 
 
 func _tick_stalk(delta: float) -> void:
-	if not _can_target(_target):
-		_enter_retreat()
-		return
-	if not _reachable(_target):
-		_enter_retreat()
+	if not _can_target(_target) or not _reachable(_target):
+		_give_up()
 		return
 	_warn(_target)
 	var to: Vector2 = Vector2(_target.global_position.x, _target.global_position.z)
@@ -306,7 +309,7 @@ func _tick_stalk(delta: float) -> void:
 	if _xz.distance_to(to) <= _lunge_range():
 		_set_state(Ids.PS_LUNGE)
 		_dash_time = 0.0
-		_play(SOUND_HISS)
+		_play_sound(SOUND_HISS)
 
 
 ## How far out a lunge can start: what the dash covers in its own telegraph time (derived from the data, so the
@@ -317,7 +320,7 @@ func _lunge_range() -> float:
 
 func _tick_lunge(delta: float) -> void:
 	if not _can_target(_target):
-		_enter_retreat()
+		_give_up()
 		return
 	var to: Vector2 = Vector2(_target.global_position.x, _target.global_position.z)
 	if _state_time < _telegraph_s:
@@ -329,7 +332,27 @@ func _tick_lunge(delta: float) -> void:
 		_begin_hold(_target)
 		return
 	if _dash_time >= _telegraph_s:
-		_enter_retreat()   # the dash missed: back to the water
+		_give_up()   # the dash missed: back to the water (an ambusher: back to its post)
+
+
+## F4: an ambusher (stalk_speed_mps <= 0, the anaconda) never leaves its post, so it has nowhere to retreat to. When
+## the chase ends without a grab (the target died, left reach, or slipped the lunge) it goes back to resting,
+## STILL ARMED. Sending it to `retreat` (retreat_s 999 for the anaconda) would disarm it for good after a hunter who
+## merely walked by, without it ever having been seen. A grab is different: single_use spends it (_spent). The caiman
+## keeps its retreat.
+func _give_up() -> void:
+	if not _is_ambusher():
+		_enter_retreat()
+		return
+	_target = null
+	_notice_acc = 0.0
+	_warned = false
+	_set_state(Ids.PS_SUBMERGED)
+
+
+## F4: "ambusher" = it does not move at all (stalk_speed_mps <= 0). Derived from the data, no kind is named here.
+func _is_ambusher() -> bool:
+	return _stalk_speed <= 0.0
 
 
 func _begin_hold(victim: PlayerBase) -> void:
@@ -337,7 +360,7 @@ func _begin_hold(victim: PlayerBase) -> void:
 	_victim_local = victim.is_local()
 	_hold_time = 0.0
 	_set_state(Ids.PS_HOLD)
-	_play(SOUND_BITE)
+	_play_sound(SOUND_BITE)
 	if _visual != null:
 		_visual.play_attack()
 	if _victim_local:
@@ -374,7 +397,9 @@ func _tick_hold(delta: float) -> void:
 		_enter_retreat()
 		return
 	# Drags towards the middle of the water; the victim's machine follows this position at drag_speed_mps.
-	_move(Steering.seek(_xz, _home), _drag_speed, delta)
+	# F4: the target is the point of the water axis nearest to here, not _home. The caiman lives inside the water, so
+	# for it this is practically the same; the anaconda's home is the bank, and _home would pull the victim OUT.
+	_move(Steering.seek(_xz, _axis_point_near(_xz)), _drag_speed, delta)
 	if _victim_local:
 		_victim.set_held(true, global_position)
 
@@ -507,7 +532,7 @@ func _die() -> void:
 	_target = null
 	if _visual != null:
 		_visual.play_death()
-	_play(SOUND_DEATH)
+	_play_sound(SOUND_DEATH)
 	GameEvents.predator_killed.emit(kind, global_position)
 	set_process(false)
 	died.emit(self)
@@ -528,7 +553,9 @@ func _set_state(next: StringName) -> void:
 ## How much of the animal is under water now (docs/arquitetura.md section 7.14): it also follows the position (on
 ## the bank it is out of the water) and the wind-up of a lunge, where it rises before the dash.
 func _submersion_for(st: StringName) -> float:
-	if distance_to_water() > 0.0:
+	# F4: an ambusher waits on the bank (the anaconda in the reeds), never under water, even when its post is a few
+	# decimetres inside the water region. Without this it would be invisible there. The caiman does not change.
+	if _is_ambusher() or distance_to_water() > 0.0:
 		return SUB_LAND
 	match st:
 		Ids.PS_BASKING:
@@ -556,8 +583,11 @@ func _refresh_submersion() -> void:
 	_visual.set_submersion(want)
 
 
-func _play(id: StringName) -> void:
-	if Sfx.has_sound(id):
+## Plays the species' sound for `slot` (SOUND_HISS / SOUND_BITE / SOUND_DEATH).
+func _play_sound(slot: StringName) -> void:
+	var ids: Dictionary = SOUNDS.get(kind, {}) as Dictionary
+	var id: StringName = ids.get(slot, &"") as StringName
+	if id != &"" and Sfx.has_sound(id):
 		Sfx.play_3d(id, global_position)
 
 

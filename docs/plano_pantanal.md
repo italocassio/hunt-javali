@@ -267,7 +267,8 @@ Resíduos:
 
 **F5 (publicada em 1.0.0, 2026-12-02).** O porco-monteiro e a fauna protegida com multa. Suítes:
 `check_scripts` 19/19, `unit_tests` 705/705, `flow_test` 26/26, `playthrough` 25/25, `net_unit` 19/19.
-**`net_test` 16/17, com `net_test::predator` falhando — e a falha é ANTERIOR à F5: ver o aviso abaixo.**
+**`net_test` 16/17 em cada uma das três rodadas, mas o cenário que falha MUDA entre elas (`predator` ou
+`rejoin`): os dois são intermitentes, e o do `predator` falha também na 0.9.18 limpa. Ver o aviso abaixo.**
 **Rede intocada:** `PROTOCOL_VERSION` continua **2** e nenhum byte novo foi ao fio.
 Mato Grosso intacto: nenhum contrato dele declara `wildlife`, então o gerente nem é montado lá.
 
@@ -313,9 +314,22 @@ Decisões de integração desta fase, que valem como contrato daqui para a frent
   horda nível 2: 104).
 
 Resíduos:
-- 🔴 **ACHADO GRAVE, QUE NÃO É DA F5 E JÁ ESTÁ NO AR: `net_test::predator` falha na 0.9.18 publicada.**
-  Medido três vezes nesta sessão, com worktree limpo na 0.9.18 ao lado do tronco com a F5. As **mesmas 6
-  verificações** falham nos dois, com os **mesmos números** — logo é defeito anterior, não regressão:
+- 🔴 **`net_test::predator` falha INTERMITENTEMENTE, e a falha já está no ar na 0.9.18.** Três rodadas
+  nesta sessão, com worktree limpo na 0.9.18 ao lado do tronco com a F5:
+
+  | # | Árvore | Como rodou | `predator` | `rejoin` |
+  |---|---|---|---|---|
+  | 1 | tronco (F5) | em seguida ao `net_unit` | **passou** | falhou (34 de 46) |
+  | 2 | **0.9.18 limpa** | sozinha | **falhou (6 de 40)** | passou |
+  | 3 | tronco (F5) | **sozinha** | **falhou (6 de 40)** | passou |
+
+  **O que isso prova e o que não prova.** Prova que **não é regressão da F5**: falha na 0.9.18 sem uma linha
+  desta fase. Prova que a teoria antiga — "só falha disputando CPU com outra suíte, sozinha passa 17/17",
+  registrada na sessão da 0.9.17 — **está morta**: a rodada 3 foi isolada e falhou mesmo assim. **Não**
+  prova determinismo: o cenário passou uma vez no tronco, então é intermitente, e quem for investigar
+  precisa rodar várias vezes, não uma.
+
+  Quando falha, falha sempre com as mesmas seis e os mesmos números:
   ```
   FAIL predator_died_on_the_host: ids=[1]          ← o jacaré NÃO morre
   FAIL predator_killed_signal: sinais: 0
@@ -324,22 +338,22 @@ Resíduos:
   FAIL host_encounter_under_the_65_ceiling: o anfitriao perdeu 85.0 de vida na presa (teto 65.0)
   FAIL host_hunter_survived_the_encounter: vida 0.0 de 85.0 no momento da presa
   ```
-  **Isto viola a R8**, que é restrição dura: "nenhum perigo mata de vida cheia", teto de 65 por encontro.
-  A leitura das seis juntas é pior que o resíduo de "encontros repetidos" da F3: o predador **nunca morre**,
-  então a presa nunca termina e o caçador sangra até zero. Não é balanceamento, é o caminho de morte do
-  predador que não fecha em co-op.
-  **Hipótese mais provável, com a evidência que existe:** a F3 rodou `net_test` e deu **17/17** (seção 0,
-  entrada da F3). A **F4 não rodou `net_test`** — a entrada dela lista `net_unit` mas não o `net_test` — e a
-  F4 mexeu no `Predator`, inclusive em `_tick_hold`, que o próprio relatório dela descreve como "a **única**
-  que mexe no jacaré". Então o suspeito número um é a generalização da sucuri na F4, publicada sem a suíte
-  que a teria pegado. Isso não foi confirmado: é a próxima coisa a investigar.
+  **Isto viola a R8** ("nenhum perigo mata de vida cheia", teto de 65 por encontro): intermitente, mas
+  quando acontece o caçador morre. A leitura das seis juntas é pior que o resíduo de "encontros repetidos"
+  da F3 — o predador **nunca morre**, então a presa nunca termina e o caçador sangra até zero. Não é
+  balanceamento: é o caminho de morte do predador que não fecha em co-op.
+  **Hipótese, não confirmada:** a F3 rodou `net_test` e deu **17/17** (seção 0, entrada da F3); a **F4 não
+  rodou `net_test`** — a entrada dela lista `net_unit` e omite o `net_test` — e a F4 mexeu no `Predator`,
+  inclusive em `_tick_hold`, que o relatório dela descreve como "a **única** que mexe no jacaré". Suspeito
+  número um: a generalização da sucuri na F4, publicada sem a suíte que a teria pegado.
   **Fora do escopo da F5 de propósito** (o dono pediu "a F5 e só a F5", e a F5 não toca em predador nem em
   rede), e a 1.0.0 saiu mesmo assim porque o defeito **já estava publicado na 0.9.18** — segurar a 1.0.0 não
   conserta nada no ar, só atrasa a fauna. **É o candidato número um da próxima sessão.**
-- ⚠️ **`net_test::rejoin` é instável.** Falhou uma vez no tronco (34 de 46) e passou nas duas rodadas
-  seguintes, inclusive na 0.9.18 limpa. Teste ponta a ponta com servidor e relógio reais. Quem o vir
-  vermelho deve rodar de novo antes de culpar a mudança — e, a sério, **rodar `net_test` toda fase**: foi
-  pular essa suíte que deixou o defeito do predador chegar ao ar.
+- ⚠️ **`net_test::rejoin` também é intermitente:** falhou uma vez (34 de 46) e passou nas outras duas,
+  inclusive na 0.9.18 limpa. Teste ponta a ponta com servidor e relógio reais.
+- **Regra que sai desta sessão: rode `net_test` TODA fase, sozinha, e mais de uma vez se der vermelho.**
+  Foi pular essa suíte na F4 que deixou o defeito do predador chegar ao ar, e é a intermitência dela que
+  faz uma rodada só não valer como prova — nem de que está bom, nem de que está quebrado.
 - **Nada foi ouvido.** Headless não toca som; os três MP3 novos só foram conferidos como arquivo
   (128 kbps, 44,1 kHz, estéreo) e por `test_assets`. O MCP gerou os três com `prompt_influence` 0,3, não com
   os 0,6 que o `_about` da folha descreve (o MCP não expõe esse parâmetro) — igual à F4, e registrado nas

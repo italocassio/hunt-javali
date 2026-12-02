@@ -14,6 +14,7 @@ const FILES: Dictionary = {
 	"horde": "res://data/horde.json",
 	"upgrades": "res://data/upgrades.json",
 	"hazards": "res://data/hazards.json",
+	"wildlife": "res://data/wildlife.json",
 }
 # file key -> list key inside the file
 const LISTS: Dictionary = {
@@ -107,6 +108,19 @@ func get_hazards() -> Dictionary:
 ## Entry of hazards.json "predators" with this id ({} if there is none; no push_error).
 func get_predator_def(id: StringName) -> Dictionary:
 	for entry: Variant in _raw.get("hazards", {}).get("predators", []):
+		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == String(id):
+			return entry
+	return {}
+
+
+## data/wildlife.json as loaded ({} if missing; the cause is then in get_load_errors()). Not an id catalog.
+func get_wildlife() -> Dictionary:
+	return _raw.get("wildlife", {})
+
+
+## Entry of wildlife.json "species" with this id ({} if there is none; no push_error).
+func get_critter_def(id: StringName) -> Dictionary:
+	for entry: Variant in _raw.get("wildlife", {}).get("species", []):
 		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == String(id):
 			return entry
 	return {}
@@ -357,6 +371,8 @@ func _validate() -> void:
 				_errors.append("Data: %s has %d boars, above max_alive_boars" % [label, total])
 			if c.has("hazards"):
 				_validate_contract_hazards(c["hazards"], label)
+			if c.has("wildlife"):
+				_validate_contract_wildlife(c["wildlife"], label)
 		if map_entry.has("requires"):
 			_validate_map_requires(map_entry, label_of_map(map_entry))
 	for pkg: Dictionary in get_gold_packages():
@@ -367,6 +383,7 @@ func _validate() -> void:
 	_validate_minimap()
 	_validate_upgrades()
 	_validate_stamina()
+	_validate_wildlife()
 
 
 func label_of_map(map_entry: Dictionary) -> String:
@@ -391,6 +408,57 @@ func _validate_contract_hazards(h: Variant, label: String) -> void:
 			_errors.append("Data: %s hazards.%s must be true or false" % [label, key])
 	if predators > NetCodec.MAX_PREDATORS_PER_HUNT:
 		_errors.append("Data: %s has %d predators, above %d" % [label, predators, NetCodec.MAX_PREDATORS_PER_HUNT])
+
+
+# Contract "wildlife" block (docs/plano_pantanal.md section 5): species id -> count, total capped by wildlife.max_alive.
+func _validate_contract_wildlife(w: Variant, label: String) -> void:
+	if not (w is Dictionary):
+		_errors.append("Data: %s wildlife must be an object" % label)
+		return
+	var total: int = 0
+	for key: Variant in (w as Dictionary):
+		var v: Variant = (w as Dictionary)[key]
+		if get_critter_def(StringName(str(key))).is_empty():
+			_errors.append("Data: %s wildlife references unknown species '%s'" % [label, key])
+		if not (v is int or (v is float and is_finite(v) and v == floorf(v))) or int(v) < 0:
+			_errors.append("Data: %s wildlife.%s must be an integer >= 0" % [label, key])
+		else:
+			total += int(v)
+	var cap: int = int(_raw.get("wildlife", {}).get("max_alive", 0))
+	if total > cap:
+		_errors.append("Data: %s has %d wildlife animals, above %d" % [label, total, cap])
+
+
+# data/wildlife.json: protected fauna and its fine. Skipped when the file could not be read (error already recorded).
+func _validate_wildlife() -> void:
+	var wl: Dictionary = _raw.get("wildlife", {})
+	if wl.is_empty():
+		return
+	if not wl.has("version"):
+		_errors.append("Data: wildlife.json lacks 'version'")
+	if int(wl.get("max_alive", 0)) < 1:
+		_errors.append("Data: wildlife.max_alive must be >= 1")
+	if str(wl.get("fine_message", "")) == "":
+		_errors.append("Data: wildlife.fine_message must not be empty")
+	var list: Variant = wl.get("species")
+	if not (list is Array):
+		_errors.append("Data: wildlife.json lacks 'species'")
+		return
+	var seen: Dictionary = {}
+	for sp: Variant in list:
+		if not (sp is Dictionary) or str((sp as Dictionary).get("id", "")) == "":
+			_errors.append("Data: wildlife.species has an entry without id")
+			continue
+		var d: Dictionary = sp
+		var sid: String = str(d["id"])
+		if seen.has(sid):
+			_errors.append("Data: duplicate wildlife species id '%s'" % sid)
+		seen[sid] = true
+		if not _is_num(d.get("fine_money")) or float(d["fine_money"]) < 0.0:
+			_errors.append("Data: wildlife '%s' fine_money must be a number >= 0" % sid)
+		for field: String in ["walk_speed_mps", "flee_speed_mps", "flee_radius_m", "wander_radius_m"]:
+			if not _is_num(d.get(field)) or float(d[field]) <= 0.0:
+				_errors.append("Data: wildlife '%s' %s must be a number > 0" % [sid, field])
 
 
 # data/hazards.json (docs/plano_pantanal.md 5.1). Skipped when the file could not be read (error already recorded).

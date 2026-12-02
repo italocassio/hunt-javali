@@ -38,6 +38,14 @@
      "vision_range_m": 60.0, "vision_fov_deg": 160.0, "hearing_mult": 1.5, "alert_time_s": 0.5,
      "crop_drain_pct_per_s": 0.35, "wounded_health_frac": 0.20, "wounded_speed_mult": 0.95,
      "flee_rest_min_s": 10.0, "flee_rest_max_s": 15.0, "dog_damage_per_s": 30.0,
-     "body_scale_mult": 1.15}
+     "body_scale_mult": 1.15},
+    {"id": "monteiro", "name": "Porco-monteiro", "weight_min_kg": 70.0, "weight_max_kg": 120.0, "health_per_kg": 1.0, "value_per_kg": 2.8,
+     "walk_speed_mps": 2.5, "run_speed_mps": 9.0, "charge_speed_mps": 11.0, "turn_speed_deg_s": 240.0,
+     "aggression": "provoked", "aggro_radius_m": 14.0, "max_charges": 4, "charge_damage": 22.0, "charge_telegraph_s": 0.7,
+     "charge_max_distance_m": 28.0, "recover_s": 1.2,
+     "vision_range_m": 45.0, "vision_fov_deg": 130.0, "hearing_mult": 1.1, "alert_time_s": 1.0,
+     "crop_drain_pct_per_s": 0.20, "wounded_health_frac": 0.35, "wounded_speed_mult": 0.8,
+     "flee_rest_min_s": 15.0, "flee_rest_max_s": 28.0, "dog_damage_per_s": 18.0,
+     "body_scale_mult": 0.95}
   ]
 }

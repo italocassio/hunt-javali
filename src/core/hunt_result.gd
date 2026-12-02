@@ -11,6 +11,9 @@ var kills: Array[KillInfo] = []
 var boars_total: int = 0
 var money_from_kills: int = 0
 var contract_bonus: int = 0
+## Protected wildlife (docs/plano_pantanal.md F5): sum of the fines of this hunter, charged once per animal.
+## total_money = max(0, money_from_kills + contract_bonus - fines_money), so it is 0 everywhere else.
+var fines_money: int = 0
 var total_money: int = 0
 var crop_health_pct: float = 100.0
 var duration_s: float = 0.0
@@ -43,7 +46,7 @@ func to_dict() -> Dictionary:
 	return {
 		"outcome": Outcome.keys()[outcome], "map_id": String(map_id), "contract_index": contract_index,
 		"kills": kill_dicts, "boars_total": boars_total, "money_from_kills": money_from_kills,
-		"contract_bonus": contract_bonus, "total_money": total_money,
+		"contract_bonus": contract_bonus, "fines_money": fines_money, "total_money": total_money,
 		"crop_health_pct": crop_health_pct, "duration_s": duration_s,
 		"shots_fired": shots_fired, "shots_hit": shots_hit,
 		"mode": String(mode), "horde_wave_count": horde_wave_count, "horde_waves_cleared": horde_waves_cleared,

@@ -238,6 +238,20 @@ func get_hazard_spots(_kind: StringName) -> PackedVector3Array:   # fixed spots 
 	return PackedVector3Array()
 
 
+## Protected wildlife (docs/plano_pantanal.md F5): capybara, jabiru, marsh deer. Never a target, never on the
+## wire: every machine runs its own from the same seed. Ids are the manager's own, unrelated to boar ids.
+func get_critter_ids() -> PackedInt32Array:                 # animals still on the map
+	return PackedInt32Array()
+
+
+func get_critter_position(_critter_id: int) -> Vector3:     # INF = no such animal
+	return Vector3.INF
+
+
+func get_critter_species(_critter_id: int) -> StringName:   # Ids.WL_*
+	return &""
+
+
 # --- Net seam: bodies are record payloads of docs/multiplayer.md section 4 ---
 func net_write_snapshot(_out: StreamPeerBuffer) -> void:      # host: body of H_SNAPSHOT
 	pass

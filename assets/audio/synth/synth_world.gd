@@ -11,7 +11,9 @@ const LAZY_IDS: Array[StringName] = [&"amb_cerrado_loop", &"amb_pantanal_loop", 
 	# pantanal 1.0 (F3): the caiman, same rule
 	&"caiman_hiss", &"caiman_bite", &"caiman_death",
 	# pantanal 1.0 (F4): the anaconda, same rule
-	&"snake_hiss", &"snake_bite", &"snake_death"]
+	&"snake_hiss", &"snake_bite", &"snake_death",
+	# pantanal 1.0 (F5): the protected critters, same rule
+	&"capybara_call", &"jabiru_call", &"deer_snort"]
 ## Ids written by build().
 const IDS: Array[StringName] = [&"bait_drop", &"victory_sting", &"defeat_sting", &"ui_click", &"ui_buy",
 	&"ui_error", &"ui_coin"]
@@ -47,6 +49,9 @@ static func build_lazy(id: StringName) -> AudioStreamWAV:
 		&"snake_hiss": return _snake_hiss()
 		&"snake_bite": return _snake_bite()
 		&"snake_death": return _snake_death()
+		&"capybara_call": return _capybara_call()
+		&"jabiru_call": return _jabiru_call()
+		&"deer_snort": return _deer_snort()
 	return null
 
 
@@ -327,3 +332,29 @@ static func _snake_death() -> AudioStreamWAV:
 	SynthDsp.tone(b, 0.9, 0.2, 100.0, 50.0, 0.45, 0.07, SynthDsp.SHAPE_SINE, 0.004)
 	SynthDsp.noise(b, 1.35, 0.35, 0.15, 0.04, 0.5, 0.1, 0.05, 30.0, 0.8)
 	return SynthDsp.to_stream(b, 0.7)
+
+
+## Capybara call, ~0.35 s: a short guttural bark (low saw with a noisy rasp) and a dry click at the end.
+static func _capybara_call() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.4)
+	SynthDsp.tone(b, 0.0, 0.2, 260.0, 150.0, 0.5, 0.1, SynthDsp.SHAPE_SAW, 0.01)
+	SynthDsp.noise(b, 0.0, 0.18, 0.3, 0.2, 0.5, 0.1, 0.01)
+	SynthDsp.noise(b, 0.27, 0.025, 0.5, 0.01, 0.9, 0.5, 0.0005)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Jabiru bill clatter, ~0.7 s: a burst of four dry hollow clacks, slightly irregular.
+static func _jabiru_call() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.75)
+	for t: float in [0.0, 0.11, 0.2, 0.34]:
+		SynthDsp.noise(b, t, 0.03, 0.8, 0.01, 0.9, 0.6, 0.0005)
+		SynthDsp.tone(b, t, 0.04, 1500.0, 700.0, 0.3, 0.015, SynthDsp.SHAPE_TRI, 0.0005)
+	return SynthDsp.to_stream(b, 0.7)
+
+
+## Marsh deer snort, ~0.4 s: a short explosive blow through the nose, a bit of low chest thump under it.
+static func _deer_snort() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.45)
+	SynthDsp.noise(b, 0.0, 0.3, 0.8, 0.5, 0.8, 0.05, 0.01)
+	SynthDsp.tone(b, 0.0, 0.12, 120.0, 70.0, 0.3, 0.05, SynthDsp.SHAPE_SINE, 0.005)
+	return SynthDsp.to_stream(b, 0.75)

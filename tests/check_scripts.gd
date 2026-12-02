@@ -362,6 +362,7 @@ func _check_core_classes() -> void:
 		"NetCodec": "res://src/core/net_codec.gd", "NetPeerInfo": "res://src/core/net_peer_info.gd",
 		"CornStockVisualBase": "res://src/core/corn_stock_visual_base.gd",
 		"PredatorVisualBase": "res://src/core/predator_visual_base.gd",
+		"CritterVisualBase": "res://src/core/critter_visual_base.gd",
 	}
 	var classes: Dictionary = _global_classes()
 	for cname: String in core:

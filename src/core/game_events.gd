@@ -61,6 +61,9 @@ signal hunter_status_changed(slot: int, status: StringName, on: bool)   ## Ids.S
 signal hunter_held(slot: int, kind: StringName)                         ## caught by a predator (caiman, anaconda)
 signal hunter_freed(slot: int, kind: StringName)
 signal predator_killed(kind: StringName, position: Vector3)
+## Protected wildlife (docs/plano_pantanal.md F5): the local hunter shot a capybara, jabiru or marsh deer.
+## No combat and no kill: the fine is money taken off this hunter's reward. Local only, never on the wire.
+signal protected_fauna_shot(species: StringName, fine_money: int)
 
 # HUD
 signal hud_message_requested(text: String, duration_s: float)

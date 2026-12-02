@@ -69,6 +69,12 @@ static func predator_visual(kind: StringName) -> String:
 	return FAUNA_DIR + "%s_visual.tscn" % kind
 
 
+## Protected wildlife of the Pantanal (docs/plano_pantanal.md F5): capybara, jabiru, marsh_deer.
+## Extends CritterVisualBase.
+static func critter_visual(species: StringName) -> String:
+	return FAUNA_DIR + "%s_visual.tscn" % species
+
+
 ## Water of one map, when the shared WATER_MATERIAL does not fit its biome (docs/arquitetura.md section 7.6).
 ## Missing file = the map keeps the shared material. Only maps whose MapRoot sets map_id look for it.
 static func water_material(map_id: StringName) -> String:

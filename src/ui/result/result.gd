@@ -248,6 +248,9 @@ func _build_payment_card() -> Control:
 	else:
 		box.add_child(_value_row(bonus_caption, UiKit.money_text(0), &"barn" if horde else &"crop"))
 		box.add_child(UiKit.muted("Só na vitória (até %s)" % UiKit.money_text(bonus_max)))
+	if _result.fines_money > 0:
+		box.add_child(_value_row("Multas", "-" + UiKit.money_text(_result.fines_money), &"coins"))
+		box.add_child(UiKit.muted("Fauna protegida"))
 	box.add_child(HSeparator.new())
 	var total_row: HBoxContainer = HBoxContainer.new()
 	total_row.add_theme_constant_override("separation", 12)

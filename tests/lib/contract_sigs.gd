@@ -59,6 +59,7 @@ const GAME_EVENTS_SIGNALS: Array[String] = [
 	"hunter_held(slot: int, kind: StringName)",
 	"hunter_freed(slot: int, kind: StringName)",
 	"predator_killed(kind: StringName, position: Vector3)",
+	"protected_fauna_shot(species: StringName, fine_money: int)",
 ]
 
 ## docs/multiplayer.md section 3.4: autoload Net.
@@ -684,7 +685,7 @@ const CORE_CLASSES: Array[Dictionary] = [
 		"methods": ["make_debug(p_map_id: StringName = &\"mato_grosso\", p_contract_index: int = 0, p_mode: StringName = &\"contract\", p_horde_level: int = 1) -> HuntRequest",
 			"is_horde() -> bool"]},
 	{"name": "HuntResult", "path": "res://src/core/hunt_result.gd", "base": "RefCounted",
-		"props": ["counts_for_progression", "player_count", "team_kills", "scoreboard", "mode", "horde_wave_count", "horde_waves_cleared", "horde_level"],
+		"props": ["counts_for_progression", "player_count", "team_kills", "scoreboard", "mode", "horde_wave_count", "horde_waves_cleared", "horde_level", "fines_money"],
 		"methods": ["is_horde() -> bool"]},
 	{"name": "KillInfo", "path": "res://src/core/kill_info.gd", "base": "RefCounted", "props": ["killer_slot"]},
 	{"name": "HitInfo", "path": "res://src/core/hit_info.gd", "base": "RefCounted", "props": ["shooter_slot"]},
@@ -695,6 +696,7 @@ const CORE_CLASSES: Array[Dictionary] = [
 			# docs/plano_pantanal.md section 3.1
 			"FAUNA_DIR": "res://assets/models/fauna/"},
 		"methods": ["predator_visual(kind: StringName) -> String",
+			"critter_visual(species: StringName) -> String",
 			"water_material(map_id: StringName) -> String"]},
 	# docs/plano_pantanal.md section 3.1: visual contract of the predators (caiman, anaconda)
 	{"name": "PredatorVisualBase", "path": "res://src/core/predator_visual_base.gd", "base": "Node3D",
@@ -702,6 +704,12 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"set_state(state: StringName) -> void", "set_submersion(frac: float) -> void",
 			"play_attack() -> void", "play_hit(zone: StringName) -> void", "play_death() -> void",
 			"create_fallback(kind: StringName) -> PredatorVisualBase"]},
+	# docs/plano_pantanal.md F5: visual contract of the protected critters (capybara, jabiru, marsh_deer)
+	{"name": "CritterVisualBase", "path": "res://src/core/critter_visual_base.gd", "base": "Node3D",
+		"methods": ["hit_zones(species: StringName) -> Dictionary", "setup(species: StringName) -> void",
+			"set_locomotion(speed_mps: float) -> void", "play_startle() -> void",
+			"play_hit(zone: StringName) -> void",
+			"create_fallback(species: StringName) -> CritterVisualBase"]},
 	{"name": "PlayerBase", "path": "res://src/core/player_base.gd", "base": "CharacterBody3D", "props": ["slot"],
 		"methods": ["get_weapon_count() -> int", "has_infinite_reserve() -> bool",
 			# docs/plano_horda_nivel2.md section 4.1 (revive, ammo crates, bot interact)
@@ -746,7 +754,10 @@ const CORE_CLASSES: Array[Dictionary] = [
 			"get_water_depth_at(x: float, z: float) -> float", "is_in_mud(x: float, z: float) -> bool",
 			"get_predator_ids() -> PackedInt32Array", "get_predator_position(predator_id: int) -> Vector3",
 			"get_predator_kind(predator_id: int) -> StringName", "get_predator_state(predator_id: int) -> StringName",
-			"get_hazard_spots(kind: StringName) -> PackedVector3Array"]},
+			"get_hazard_spots(kind: StringName) -> PackedVector3Array",
+			# docs/plano_pantanal.md F5: protected wildlife (local only, never on the wire)
+			"get_critter_ids() -> PackedInt32Array", "get_critter_position(critter_id: int) -> Vector3",
+			"get_critter_species(critter_id: int) -> StringName"]},
 	{"name": "CornStockVisualBase", "path": "res://src/core/corn_stock_visual_base.gd", "base": "Node3D",
 		"methods": ["stage_for(pct: float) -> int", "setup(ring_radius_m: float) -> void", "set_stock_pct(pct: float) -> void",
 			"set_under_attack(on: bool) -> void", "create_fallback() -> CornStockVisualBase"],

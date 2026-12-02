@@ -716,6 +716,9 @@ O `Player` instancia `ScenePaths.HUD` como filho em `setup()` e chama `hud.bind(
 | `HazardSpot` | `src/world/hazards/hazard_spot.gd` | Marker3D | pantanal 1.0 (F1): `@export var kind: StringName` (&"anaconda"/&"wasp_nest"), `@export var radius_m: float`. Só dados |
 | `HazardManager` | `src/world/hazards/hazard_manager.gd` | Node3D | pantanal 1.0 (F2): efeitos de zona no caçador local a 10 Hz e, a partir da F3, os predadores (só o anfitrião decide) |
 | `Predator` | `src/world/hazards/predator.gd` | Node3D | pantanal 1.0 (F3): FSM do jacaré e da sucuri (`Ids.PS_*`), steering sem corpo de física |
+| `WildlifeManager` | `src/world/wildlife/wildlife_manager.gd` | Node3D | pantanal 1.0 (F5): a fauna protegida do contrato (capivara, tuiuiú, cervo). Só é montado quando o contrato declara `wildlife`; **RNG próprio**, para não mexer em sorteio de perigo nem de javali |
+| `Critter` | `src/world/wildlife/critter.gd` | Node3D | pantanal 1.0 (F5): passear, pausar, espantar-se e fugir. Sem combate, sem morte, sem corpo de física; presença só por `HitZone`. 100% local, nunca na rede |
+| `WildlifeGround` | `src/world/wildlife/wildlife_ground.gd` | RefCounted | pantanal 1.0 (F5): chão andável — seco, fora de lavoura e fora de obstáculo. Usado no nascimento e no passeio |
 | `Steering` | `src/boars/steering.gd` | RefCounted (static) | seek/flee/separação/evitação |
 | `Boar` | `src/boars/boar.gd` (cena `src/boars/boar.tscn`) | Node3D | FSM do javali |
 | `BoarHerd` | `src/boars/boar_herd.gd` | RefCounted | líder, alerta compartilhado |
@@ -1253,6 +1256,31 @@ cria as `HitZone` a partir de `PredatorVisualBase.hit_zones(kind)` — só `head
 API: `setup(kind)`, `set_state(state)` (`Ids.PS_*`), `set_submersion(frac)` (0 = fora da água, 1 = sob ela;
 o jacaré persegue a ~0,85), `play_attack()`, `play_hit(zone)`, `play_death()`. Fallback:
 `PredatorVisualBase.create_fallback(kind)` (caixas nas medidas das `HIT_ZONES`).
+
+### 7.15 Fauna protegida — `res://assets/models/fauna/<species>_visual.tscn` (`ScenePaths.critter_visual`)
+Pantanal 1.0, F5 (`docs/plano_pantanal.md`). Raiz `Node3D` estendendo **`CritterVisualBase`**. Origem no chão
+entre os pés, frente −Z, escala 1 (não há escala por peso: todo indivíduo da espécie é do mesmo tamanho).
+O gameplay é dono da transformação da raiz e cria as `HitZone` a partir de
+`CritterVisualBase.hit_zones(species)` — só `head` e `body`.
+
+| species | Referência | Tris máx | Medido em 1.0.0 |
+|---|---|---|---|
+| `capybara` | capivara 1,1 m, cernelha 0,55 m | 900 | 368 |
+| `jabiru` | tuiuiú 1,25 m, colar vermelho na base do pescoço | 900 | 520 |
+| `marsh_deer` | cervo-do-pantanal, cernelha 1,2 m, galhada em forquilha dupla | 900 | 712 |
+
+API: `setup(species)`, `set_locomotion(speed_mps)` (0 = pastando; acima da velocidade de fuga da espécie =
+correndo, e no tuiuiú **voando**), `play_startle()`, `play_hit(zone)`. Fallback:
+`CritterVisualBase.create_fallback(species)`.
+
+**Não existe `play_death`, e é de propósito:** esses bichos nunca morrem. Atirar num deles cobra uma multa
+em R$ do caçador e espanta o bicho, que foge e sai do mapa — sem abate, sem carcaça e sem recompensa.
+Por isso `head` e `body` valem a **mesma** multa: a zona é informativa, não multiplica nada.
+
+**As caixas são fixas na raiz enquanto o asset anima dentro delas**, então cada uma cobre a *união* das poses
+da espécie (neutra, pastando/espreitando e o pico do susto), medida como AABB das malhas em 1.0.0. Sem isso,
+o bicho que abaixava o pescoço tirava a cabeça da caixa e um tiro em bicho à vista não acertava nada.
+Extremidades finas ficam de fora de propósito, como no javali: pernas, ponta de orelha e a galhada do cervo.
 
 ---
 
@@ -2532,6 +2560,16 @@ Tipo `boss` ("Cachaço rei", 0.9.11): 5º tipo, só aparece na última onda do N
 de ajuste da luta; vida mínima ÷ (dano da arma mais forte × multiplicador de cabeça) ≥ 10 tiros é travado por
 `test_data::test_boss_needs_many_shots_with_the_strongest_weapon`. Números, tabela de tiros e medição:
 `docs/plano_horda_boss.md` §2. Um 5º tipo não muda o protocolo: o tipo viaja como índice `u8` em `Data.get_boar_type_ids()`.
+
+Tipo `monteiro` ("Porco-monteiro", 1.0.0): **6º tipo e o último da lista** — `docs/plano_pantanal.md` F5. É o javali do
+Pantanal, e entra nos contratos 2 a 5 daquele mapa substituindo parte dos `boar` (os totais de javali por contrato não
+mudaram). Mais magro e mais rápido que o macho, presas longas e **menos vida por quilo**: peso 70–120 kg,
+`health_per_kg` 1,0 (vida 70–120, contra 126–224 do macho), `run_speed_mps` 9,0, `charge_speed_mps` 11,0,
+`turn_speed_deg_s` 240, `max_charges` 4 e `charge_telegraph_s` 0,7 — mas `charge_damage` **22**, *menos* que os 25 do
+macho: é a ameaça ágil e insistente, não a pesada. `body_scale_mult` 0,95.
+**A posição na lista é contrato de rede:** o tipo viaja como índice `u8` da posição em `Data.get_boar_type_ids()`
+(`src/hunt/hunt_host_sync.gd` e `src/hunt/hunt_replica.gd`), então tipo novo entra **no fim** e nunca no meio. Foi
+assim com o `boss` e foi assim com o `monteiro`: nenhum dos dois mudou `PROTOCOL_VERSION`.
 ```json
 {
   "version": 1,
@@ -2784,6 +2822,22 @@ Na **F2**, `Data` ganha a entrada `"hazards"` em `FILES` (coberta pelo `include_
 `data/maps.json` ganha, por contrato, o bloco opcional `"hazards": {"caiman": n, "anaconda": n,
 "stingray": bool, "wasps": bool}`, e o mapa ganha o campo opcional `"requires"` (§5.3 do plano: o Pantanal
 exige vitória no 3º contrato de Mato Grosso).
+
+### 9.13 `data/wildlife.json` (pantanal 1.0, F5)
+Todos os números da fauna protegida. Raiz: `max_alive` (teto duro de bichos vivos, 6), `fine_message`
+(o texto que o HUD mostra, "Multa: fauna protegida"), `startle_cooldown_s` e `spawn`
+(`min_distance_from_hunter_m`, `min_distance_between_m`, `max_tries`, `water_edge_margin_m`).
+Por espécie: `fine_money`, `walk_speed_mps`, `flee_speed_mps`, `flee_radius_m`, `flee_s`, `wander_radius_m`,
+`pause_min_s`, `pause_max_s`, `water_edge`, `flees_flying` (só o tuiuiú), `call_sound`, `call_min_s`,
+`call_max_s`. Nenhum destes números pode aparecer no código. Dono: game-systems.
+`Data` tem `"wildlife"` em `FILES`, `get_wildlife()`, `get_critter_def(id)` e a validação (ids únicos,
+valores positivos, e por contrato: espécie conhecida e soma ≤ `max_alive`).
+`data/maps.json` ganha, por contrato, o bloco opcional `"wildlife": {"capybara": n, "jabiru": n,
+"marsh_deer": n}`. **Contrato que não o declara não monta gerente nenhum** — é o que mantém Mato Grosso
+intocado, igual aos perigos.
+Multas em 1.0.0: capivara 1.200, cervo-do-pantanal 2.500, tuiuiú 3.000. Cobradas **uma vez por bicho**
+(a primeira `HitZone` acertada desliga as duas), somadas em `HuntResult.fines_money` e descontadas em
+`total_money = max(0, abates + bônus − multas)`. Justificativa de cada valor: `docs/plano_pantanal.md` §5.
 
 ---
 
@@ -3088,7 +3142,7 @@ resultado de renderização.
 | Flora | só `MultiMeshInstance3D`, blocos de 128 m (2×2) por id; grama `visibility_range_end` 60 m, arbusto 90 m, árvores = view distance; densidade × `flora_density` |
 | Lavoura | patches 2×2 m em `MultiMesh` por blocos de 32×32 m, 2 multimeshes por bloco (saudável/comida; trocar = escalar instância a 0); `visibility_range_end` 110 m; ≈ 30 draw calls |
 | Javalis simultâneos | ≤ 26 vivos (+ carcaças); LOD e malhas por javali conforme §7.1 |
-| Física | 1 `CharacterBody3D`; ≤ 200 shapes estáticas; 72 `HitZone`; ≤ 100 raios de visão/s; 0 corpos de IA |
+| Física | 1 `CharacterBody3D`; ≤ 200 shapes estáticas; ≤ 120 `HitZone` (**corrigido em 1.0.0**: o número antigo, 72, já não fechava com o jogo de hoje — cada javali tem **4** zonas (`Boar.HIT_ZONE_NODES`), então 19 javalis vivos são 76 e os 26 da horda são 104; o cão não tem nenhuma. Pior caso real, contrato 5 do Pantanal: 19 javalis (76) + 4 predadores × 2 (8) + 6 bichos protegidos × 2 (12) = **96**; horda nível 2: 26 javalis = **104**, sem predador nem fauna); ≤ 100 raios de visão/s; 0 corpos de IA |
 | Sombras | 1 `DirectionalLight3D`; desligada em "low"; 30/45 m em medium/high; mapa 2048, filtro hard; flora/lavoura/arma sem sombra |
 | Luzes extras | nenhuma |
 | Partículas | `CPUParticles3D`, ≤ 24 cada, ≤ 6 ativas |
@@ -5006,6 +5060,41 @@ static func create_fallback() -> MapEnvironmentBase:
 	return root
 ```
 O art-director sobrescreve `apply_quality` se quiser, mas deve chamar `super(quality)` ou reproduzir o efeito.
+
+### Acréscimos 1.0.0 (fauna protegida do Pantanal) — já aplicados em `src/core/` (F5)
+
+Fonte: `docs/plano_pantanal.md` F5. Aditivos; nenhuma assinatura antiga mudou. Os arquivos reais são a
+referência. Espelhados em `tests/lib/contract_sigs.gd` e `tests/check_scripts.gd`.
+**Nada disto vai para a rede:** a fauna é 100% local, julgada na máquina do caçador (R1 do plano), e
+`PROTOCOL_VERSION` continua **2**.
+
+```gdscript
+# ids.gd — espécies de fauna protegida. Prefixo WL_, NÃO W_: W_ é o prefixo de arma, e
+# test_data::ids_constants_match_data confere toda constante W_* contra weapons.json.
+const WL_CAPYBARA / WL_JABIRU / WL_MARSH_DEER
+# e o 6º tipo de javali, no fim da lista (índice de rede 5, sem mudar o protocolo):
+const MONTEIRO: StringName = &"monteiro"
+
+# game_events.gd (depois de predator_killed)
+signal protected_fauna_shot(species: StringName, fine_money: int)
+
+# hunt_result.gd — multas do caçador local, cobradas uma vez por bicho.
+# total_money = max(0, money_from_kills + contract_bonus - fines_money), e é 0 em todo lugar sem fauna,
+# então a igualdade antiga (total == abates + bônus) continua valendo onde já valia.
+var fines_money: int = 0
+
+# hunt_world.gd (depois de get_hazard_spots)
+func get_critter_ids() -> PackedInt32Array
+func get_critter_position(critter_id: int) -> Vector3     # INF = não existe
+func get_critter_species(critter_id: int) -> StringName   # Ids.WL_*
+
+# scene_paths.gd
+static func critter_visual(species: StringName) -> String   # FAUNA_DIR + "<species>_visual.tscn"
+```
+
+E a classe nova `src/core/critter_visual_base.gd` → **`CritterVisualBase`** (§7.15): `HIT_ZONES` das três
+espécies, `hit_zones(species)`, `setup(species)`, `set_locomotion(speed_mps)`, `play_startle()`,
+`play_hit(zone)` e `create_fallback(species)`. **Sem `play_death`:** esses bichos não morrem.
 
 ---
 

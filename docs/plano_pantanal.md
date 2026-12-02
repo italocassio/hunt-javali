@@ -31,7 +31,12 @@ dela, e esta seção é a única memória entre sessões.
 | F3 — jacaré | **0.9.16** | **publicada** (2026-11-29) |
 | **Correções do Pantanal** (fora do plano) | **0.9.17** | **publicada** (2026-11-30) |
 | F4 — sucuri | **0.9.18** | **publicada** (2026-12-02) |
-| F5 — porco-monteiro + fauna protegida | 1.0.0 | a fazer |
+| F5 — porco-monteiro + fauna protegida | **1.0.0** | **publicada** (2026-12-02) |
+
+> **A frente do Pantanal terminou.** As seis fases (F0 a F5) estão feitas e a 1.0.0 está no ar. Este
+> documento passa a ser histórico: o contrato vivo é `docs/arquitetura.md`, onde a F5 entrou nas §7.15,
+> §9.5, §9.13, §13.1, na árvore do Pacote B e no Apêndice A. O que sobrou sem fazer está nos resíduos da
+> F5, abaixo — nada ali bloqueia jogar.
 
 **As versões escorregaram em um número.** O plano reservava 0.9.14 para a F3 e 0.9.15 para a F4, mas,
 depois de ele ser escrito, a frente de som gastou **as duas** (0.9.14: os quatro sons da F2 virando gravação;
@@ -259,6 +264,114 @@ Resíduos:
 - **Encontros repetidos continuam sem balanceamento**, como na F3: a sucuri rearma depois de uma esquiva e
   ninguém mediu quem insiste em voltar.
 - **O HUD do aliado continua sem "aliado preso"** — resíduo da F3, não tocado aqui.
+
+**F5 (publicada em 1.0.0, 2026-12-02).** O porco-monteiro e a fauna protegida com multa. Suítes:
+`check_scripts` 19/19, `unit_tests` 705/705, `flow_test` 26/26, `playthrough` 25/25, `net_unit` 19/19.
+**`net_test` 16/17, com `net_test::predator` falhando — e a falha é ANTERIOR à F5: ver o aviso abaixo.**
+**Rede intocada:** `PROTOCOL_VERSION` continua **2** e nenhum byte novo foi ao fio.
+Mato Grosso intacto: nenhum contrato dele declara `wildlife`, então o gerente nem é montado lá.
+
+Decisões de integração desta fase, que valem como contrato daqui para a frente:
+- **Tipo de javali novo entra no FIM da lista, nunca no meio.** O tipo viaja como índice `u8` da posição em
+  `Data.get_boar_type_ids()` (`hunt_host_sync.gd:418`, `hunt_replica.gd:619-625`). O `monteiro` é o índice 5
+  e os cinco anteriores não se mexeram, então o protocolo não mudou — mesmo caminho do `boss` na 0.9.11.
+  Inserir no meio renumeraria tipo e trocaria javali por javali no cliente.
+- **O monteiro não entra no contrato 1.** Aquele contrato ensina a água; não ensina bicho novo também. Ele
+  substitui 1, 1, 2 e 3 dos `boar` nos contratos 2 a 5, com os totais de javali **inalterados**
+  (7/10/13/16/19).
+- **Identidade do monteiro: ágil e insistente, não pesado.** Vida 70–120 contra 126–224 do macho,
+  `run_speed_mps` 9,0, 4 investidas, telegrafia 0,7 s — mas `charge_damage` **22**, *menos* que os 25 do
+  macho. Menos massa atrás das presas; o que incomoda é ele não desistir.
+- **A fauna protegida não morre, e isso é desenho, não economia de código.** `CritterVisualBase` **não tem**
+  `play_death`. O tiro cobra a multa, espanta o bicho e ele sai do mapa: sem abate, sem carcaça, sem
+  recompensa, fora de `boars_total`, `shots_hit`, `kills` e do placar de co-op. O castigo é o dinheiro.
+- **A multa é cobrada uma vez por bicho.** A primeira `HitZone` acertada desliga **as duas** na hora, então
+  os chumbos de uma cartucheira no mesmo quadro cobram uma multa só. Há teste com raio de física real.
+- **`total_money = max(0, abates + bônus − multas)`.** Nunca negativo. Sem fauna, `fines_money` é 0 e a
+  igualdade antiga (`total == abates + bônus`) continua valendo onde já valia — é o que preservou as suítes.
+- **RNG próprio, e isto é a lição da F4 aplicada.** `WILDLIFE_SEED_SALT` (0xFA17A) é diferente do
+  `HAZARD_SEED_SALT`, e o `WildlifeManager` tem o seu `RandomNumberGenerator`. Na F4 a sucuri passou a
+  consumir o `_rng` do gerente de perigos e **mudou o sorteio da arraia dos contratos 3 a 5**. Aqui não:
+  há teste de que predadores e 8 rolagens do `_rng` dos perigos saem idênticos com e sem fauna montada.
+- **A fauna é 100% local, nunca na rede** (R1). Cada máquina monta a sua a partir da mesma semente; a multa
+  é do caçador local e julgada na máquina dele. Nenhum registro novo, nada em `net_codec`.
+- **Só o tuiuiú perde a caixa de tiro ao fugir,** porque é o único que sai do chão (o `Rig` sobe 2,2 m e a
+  caixa ficaria no chão, virando fantasma que cobraria multa por um tiro que não acertou). O critério é o
+  dado `flees_flying`, não o id fixo. Capivara e cervo fogem correndo e continuam acertáveis. **Se o tuiuiú
+  só se assustou e pousou, as caixas voltam**; se levou tiro, não voltam — ele está indo embora.
+- **As caixas cobrem a união das poses, não a pose neutra.** Elas são fixas na raiz enquanto o asset anima
+  dentro delas, então foram dimensionadas pela AABB medida em três poses (neutra, pastando/espreitando e o
+  pico do susto). Antes disso o bicho que abaixava o pescoço tirava a cabeça da caixa e **um tiro em bicho à
+  vista não acertava nada**. `head` e `body` valem a mesma multa, então caixa folgada não é exploração.
+- **Intervalo mínimo entre sustos** (`startle_cooldown_s` 3,0): sem ele, bicho encurralado pela margem ou por
+  obstáculo, com o caçador parado no raio, reengatilhava o som de susto em laço.
+- **Som:** `capybara_call`, `jabiru_call` e `deer_snort`, gravados no ElevenLabs pela sessão principal. O
+  retorno sonoro da multa reusa o `ui_error` que já existia — nenhum som novo para isso.
+- **Correção de contrato achada aqui, e que não é da F5:** o teto de `HitZone` da §13.1 de
+  `docs/arquitetura.md` dizia **72** e já não fechava — cada javali tem **4** zonas, então 19 javalis são 76
+  e os 26 da horda são 104. Reescrito com o número real e o pior caso de cada modo (Pantanal contrato 5: 96;
+  horda nível 2: 104).
+
+Resíduos:
+- 🔴 **ACHADO GRAVE, QUE NÃO É DA F5 E JÁ ESTÁ NO AR: `net_test::predator` falha na 0.9.18 publicada.**
+  Medido três vezes nesta sessão, com worktree limpo na 0.9.18 ao lado do tronco com a F5. As **mesmas 6
+  verificações** falham nos dois, com os **mesmos números** — logo é defeito anterior, não regressão:
+  ```
+  FAIL predator_died_on_the_host: ids=[1]          ← o jacaré NÃO morre
+  FAIL predator_killed_signal: sinais: 0
+  FAIL ev_predator_death_crossed: fio: []
+  FAIL predator_gone_on_the_client: ids=[1]
+  FAIL host_encounter_under_the_65_ceiling: o anfitriao perdeu 85.0 de vida na presa (teto 65.0)
+  FAIL host_hunter_survived_the_encounter: vida 0.0 de 85.0 no momento da presa
+  ```
+  **Isto viola a R8**, que é restrição dura: "nenhum perigo mata de vida cheia", teto de 65 por encontro.
+  A leitura das seis juntas é pior que o resíduo de "encontros repetidos" da F3: o predador **nunca morre**,
+  então a presa nunca termina e o caçador sangra até zero. Não é balanceamento, é o caminho de morte do
+  predador que não fecha em co-op.
+  **Hipótese mais provável, com a evidência que existe:** a F3 rodou `net_test` e deu **17/17** (seção 0,
+  entrada da F3). A **F4 não rodou `net_test`** — a entrada dela lista `net_unit` mas não o `net_test` — e a
+  F4 mexeu no `Predator`, inclusive em `_tick_hold`, que o próprio relatório dela descreve como "a **única**
+  que mexe no jacaré". Então o suspeito número um é a generalização da sucuri na F4, publicada sem a suíte
+  que a teria pegado. Isso não foi confirmado: é a próxima coisa a investigar.
+  **Fora do escopo da F5 de propósito** (o dono pediu "a F5 e só a F5", e a F5 não toca em predador nem em
+  rede), e a 1.0.0 saiu mesmo assim porque o defeito **já estava publicado na 0.9.18** — segurar a 1.0.0 não
+  conserta nada no ar, só atrasa a fauna. **É o candidato número um da próxima sessão.**
+- ⚠️ **`net_test::rejoin` é instável.** Falhou uma vez no tronco (34 de 46) e passou nas duas rodadas
+  seguintes, inclusive na 0.9.18 limpa. Teste ponta a ponta com servidor e relógio reais. Quem o vir
+  vermelho deve rodar de novo antes de culpar a mudança — e, a sério, **rodar `net_test` toda fase**: foi
+  pular essa suíte que deixou o defeito do predador chegar ao ar.
+- **Nada foi ouvido.** Headless não toca som; os três MP3 novos só foram conferidos como arquivo
+  (128 kbps, 44,1 kHz, estéreo) e por `test_assets`. O MCP gerou os três com `prompt_influence` 0,3, não com
+  os 0,6 que o `_about` da folha descreve (o MCP não expõe esse parâmetro) — igual à F4, e registrado nas
+  três entradas.
+- **Movimento só visto em quadro parado.** O `map_shot` ganhou `--critter=<species>` e
+  `--critter-state=idle|walk|flee` e os três bichos foram vistos no Pantanal de verdade, mas congelados. A
+  fuga em movimento e a cabeça abaixando nunca rodaram. Os screenshots não desenham as caixas de tiro, então
+  o alargamento delas foi conferido por número medido, não por imagem.
+- **Pontos frágeis da arte, sinalizados pelo art-director:** as asas abertas do tuiuiú são tábuas finas de
+  perfil e uma linha de frente (a leitura de longe vem do colar vermelho e da cabeça preta); o pescoço dele
+  ficou curto; a galhada do cervo é fina; as pernas dos três são retas, sem joelho. Nenhum dos três foi visto
+  sob a luz real do mapa com a cena completa, e nenhum tem LOD (igual ao jacaré e à sucuri).
+- **Orçamento de material do Pantanal está apertado.** Medido com tudo instanciado ao mesmo tempo: 32 de 32.
+  Esse pior caso **não é alcançável em jogo** (soma os 6 tipos de javali e as 6 armas juntos, e nenhuma
+  caçada faz isso: o contrato 5 tem 5 tipos e o caçador leva ≤ 2 armas), então o número realista é **≈ 27 de
+  32**. Mesmo assim, o Pantanal é o mapa mais caro em material do jogo e **o próximo mapa merece auditoria
+  antes de somar material novo**. Mato Grosso está em 24.
+- **Constantes de aparência da fauna ficaram no código** (giro de 240°/s e ×2 na fuga, raio de chegada,
+  margens de borda do mapa 6 m, de lavoura 2 m e de margem d'água 1 m, raio de corpo 0,6 m). Não são
+  balanceamento — não há combate nem perseguição, logo não decidem vitória nenhuma. **Se algum dia alguém
+  for afinar o giro, o lugar é `wildlife.json`**, ao lado do `turn_speed_deg_s` dos predadores.
+- **Nascimento pode render um bicho a menos num mapa com pouca água.** Capivara e tuiuiú só aceitam ponto
+  seco a ≤ 12 m da borda d'água e a ≥ 30 m do `PlayerSpawn`; esgotadas as 40 tentativas, desiste em silêncio.
+  No Pantanal real nunca falhou (12 sementes testadas), mas num mapa novo e seco pode.
+- **`mobile_probe.py` e desempenho na Web não rodaram.** A F5 não mexe em toque nem em rede, e a etapa de
+  carga `wildlife` ficou fora da medição de `load_ab.py --throttle=4`. Mesmo resíduo das F1 a F4: **ninguém
+  nunca mediu o Pantanal na Web.**
+- **Fauna num cliente de co-op de verdade não foi exercitada.** A montagem é a mesma em todo papel e
+  `net_test`/`net_unit` passam, mas nenhum teste de rede roda um cliente com fauna ativa.
+- **O HUD do aliado continua sem "aliado preso"** — resíduo da F3, nunca tocado.
+- **Encontros repetidos com predador continuam sem balanceamento** — resíduo da F3 e da F4.
+- **A sucuri continua aparecendo no barro pelado, não no piri** — resíduo da F4.
 
 ---
 

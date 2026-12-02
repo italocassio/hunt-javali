@@ -15,6 +15,13 @@ extends Node
 ##       --map=pantanal --out=C:/abs/dir/sucuri --predator=anaconda [--predator-state=rest|stalk|lunge]
 ## --predator-state=rest (default) leaves them resting; stalk parks a stub hunter 3 m from each predator that
 ## stalks it; lunge parks it 1.2 m away and freezes the predator 0.3 s into the wind-up of the strike.
+##
+## Wildlife (pantanal F5): --critter=<species> (capybara | jabiru | marsh_deer) builds the REAL protected animals of that
+## species through WildlifeManager.setup (the same birth rules as a hunt: dry, near the water for the water_edge species)
+## and appends a close and a wide view per animal. --critter-state=idle (default) shows it standing, walk catches it
+## mid-stride, flee parks a stub hunter 6 m away and catches it running (the jabiru takes off):
+##   tools/godot.sh --path . --windowed --resolution 1280x720 res://tests/shots/map_shot.tscn -- \
+##       --map=pantanal --out=C:/abs/dir/capivara --critter=capybara [--critter-state=idle|walk|flee]
 
 const HARD_TIMEOUT_S: float = 240.0
 const DEFAULT_FRAMES: int = 45
@@ -41,12 +48,22 @@ const PREDATOR_STALK_HUNTER_M: float = 3.0
 const PREDATOR_LUNGE_HUNTER_M: float = 1.2
 const PREDATOR_LUNGE_FREEZE_S: float = 0.3
 const HUNTER_PROXY_HEIGHT_M: float = 1.8
+const CRITTER_COUNT: int = 2
+const CRITTER_STEP_S: float = 1.0 / 30.0
+const CRITTER_WALK_LIMIT_S: float = 60.0
+const CRITTER_WALK_EXTRA_S: float = 2.5
+const CRITTER_FLEE_S: float = 1.2
+const CRITTER_FLEE_HUNTER_M: float = 6.0
+const CRITTER_CLOSE_M: float = 4.0
+const CRITTER_WIDE_M: float = 11.0
 
 var _map: MapRoot = null
 var _predator_kind: StringName = &""
 var _predator_state: StringName = &"rest"
 var _predators: Array[Predator] = []
 var _extra_views: Array = []
+var _critter_species: StringName = &""
+var _critter_state: StringName = &"idle"
 
 
 ## Minimal world for the predators: they only ever ask for the terrain height and the hunter list.
@@ -79,6 +96,8 @@ func _ready() -> void:
 	var frames: int = maxi(int(String(args.get("frames", str(DEFAULT_FRAMES)))), 1)
 	_predator_kind = StringName(String(args.get("predator", "")))
 	_predator_state = StringName(String(args.get("predator-state", "rest")))
+	_critter_species = StringName(String(args.get("critter", "")))
+	_critter_state = StringName(String(args.get("critter-state", "idle")))
 	if out.is_empty() or map_id == &"":
 		printerr("map_shot: --map e --out sao obrigatorios")
 		get_tree().quit(2)
@@ -114,6 +133,8 @@ func _run(scene_path: String, map_id: StringName, out: String, frames: int) -> v
 
 	if _predator_kind != &"":
 		await _build_predators()
+	if _critter_species != &"":
+		await _build_critters()
 
 	var cam: Camera3D = Camera3D.new()
 	cam.fov = 70.0
@@ -175,7 +196,55 @@ func _build_predators() -> void:
 			Vector3(wide.x, _map.heightmap.get_height(wide.x, wide.y) + 4.0, wide.y), target])
 
 
-func _park_hunter(hunter: ShotHunter, p: Predator, xz: Vector2) -> void:
+## Builds the real animals of `_critter_species` with the WildlifeManager (the placement of a hunt), puts them in the
+## wanted state and queues a close and a wide view per animal.
+func _build_critters() -> void:
+	var world: ShotWorld = ShotWorld.new()
+	world.map = _map
+	add_child(world)
+	var hunter: ShotHunter = ShotHunter.new()
+	world.add_child(hunter)
+	world.hunter = hunter
+	hunter.global_position = Vector3(-120.0, 0.0, -120.0)
+	var mgr: WildlifeManager = WildlifeManager.new()
+	world.add_child(mgr)
+	mgr.setup(world, _map, hunter, {"wildlife": {String(_critter_species): CRITTER_COUNT}}, 1)
+	await get_tree().process_frame
+	var list: Array[Critter] = mgr.get_critters().duplicate()
+	print("map_shot: %d bicho(s) de %s" % [list.size(), _critter_species])
+	for c: Critter in list:
+		c.set_process(false)
+		var at: Vector2 = c.get_xz()
+		if _critter_state == &"walk":
+			var waited: float = 0.0
+			while c.get_state() != Critter.STATE_WALK and waited < CRITTER_WALK_LIMIT_S:
+				c.tick(CRITTER_STEP_S)
+				waited += CRITTER_STEP_S
+			var extra: float = 0.0
+			while extra < CRITTER_WALK_EXTRA_S:
+				c.tick(CRITTER_STEP_S)
+				extra += CRITTER_STEP_S
+		elif _critter_state == &"flee":
+			var side: Vector2 = Vector2.RIGHT.rotated(0.7) * CRITTER_FLEE_HUNTER_M
+			_park_hunter(hunter, null, at + side)
+			var run: float = 0.0
+			while run < CRITTER_FLEE_S:
+				c.tick(CRITTER_STEP_S)
+				run += CRITTER_STEP_S
+		at = c.get_xz()
+		print("map_shot: %s em (%.1f, %.1f), estado %s" % [_critter_species, at.x, at.y, c.get_state()])
+		var facing: Vector2 = Steering.dir_from_yaw(c.get_yaw())
+		var side_dir: Vector2 = facing.rotated(PI * 0.5)   # looks at the animal's flank
+		var target: Vector3 = Vector3(at.x, c.global_position.y + 0.7, at.y)
+		var close: Vector2 = at + side_dir * CRITTER_CLOSE_M
+		var wide: Vector2 = at + side_dir * CRITTER_WIDE_M
+		_extra_views.append(["%s de perto (%.0f, %.0f) %s" % [_critter_species, at.x, at.y, c.get_state()],
+			Vector3(close.x, _map.heightmap.get_height(close.x, close.y) + 1.4, close.y), target])
+		_extra_views.append(["%s de longe (%.0f, %.0f) %s" % [_critter_species, at.x, at.y, c.get_state()],
+			Vector3(wide.x, _map.heightmap.get_height(wide.x, wide.y) + 3.5, wide.y), target])
+
+
+func _park_hunter(hunter: ShotHunter, _p: Predator, xz: Vector2) -> void:
 	hunter.global_position = Vector3(xz.x, _map.heightmap.get_height(xz.x, xz.y), xz.y)
 	if hunter.get_node_or_null(^"Proxy") == null:
 		var mesh: MeshInstance3D = MeshInstance3D.new()

@@ -83,6 +83,8 @@ func _run() -> void:
 	await _case("horde_h6_level2_reserve_falls_and_rises_on_the_crate", _scn_horde2_ammo_loop)
 	await _case("contract_after_horde_has_no_leftovers", _scn_contract_after_horde)
 	await _case("pantanal_contract_1_victory_with_a_caiman_in_the_corixo", _scn_pantanal_victory)
+	await _case("pantanal_wildlife_fine_is_charged_once_and_comes_off_the_prize", _scn_pantanal_fine)
+	await _case("pantanal_fine_above_the_prize_pays_zero_never_negative", _scn_pantanal_fine_above_prize)
 	_t.call("cleanup_test_files")
 	if not _finished:
 		_finished = true
@@ -242,6 +244,9 @@ func _scn_victory() -> void:
 	if _ended.is_empty():
 		return
 	var r: HuntResult = _ended[0]
+	_t.call("eq", _hunt.get("_wildlife"), null, "Mato Grosso nao monta gerente de fauna")
+	_t.call("eq", _hunt.get_critter_ids().size(), 0, "Mato Grosso sem bicho protegido")
+	_t.call("eq", r.fines_money, 0, "sem multa em Mato Grosso")
 	_t.call("eq", r.outcome, HuntResult.Outcome.VICTORY, "outcome")
 	_t.call("eq", r.kills.size(), total, "kills.size() == boars_total")
 	_t.call("eq", r.boars_total, total, "result.boars_total")
@@ -1075,6 +1080,9 @@ func _scn_pantanal_victory() -> void:
 	_t.call("eq", _hunt.get_map_id(), &"pantanal", "mapa da caçada")
 	var predators: PackedInt32Array = _hunt.get_predator_ids()
 	_t.call("eq", predators.size(), 1, "1 jacare no contrato 1 (ids=%s)" % str(predators))
+	var declared: Dictionary = Data.get_contract(&"pantanal", 0).get("wildlife", {}) as Dictionary
+	_t.call("eq", _hunt.get_critter_ids().size(), WildlifeManager.declared_total({"wildlife": declared}),
+		"fauna do contrato 1 (ids=%s)" % str(_hunt.get_critter_ids()))
 	var pl: PlayerBase = _hunt.get_player()
 	var bot: RefCounted = HuntBot.new()
 	bot.call("setup", self, _hunt)
@@ -1096,3 +1104,91 @@ func _scn_pantanal_victory() -> void:
 	_t.call("ok", pl.is_alive(), "o cacador nao morreu de perigo nenhum (vida %.0f)" % pl.get_health())
 	_t.call("ok", not pl.is_held(), "ninguem termina preso")
 	_t.call("ok", r.contract_bonus > 0, "bonus do contrato pago")
+
+
+## Fauna: opens contract 1 of the Pantanal and returns the manager and the first animal (null when none was born).
+func _open_with_critter() -> Critter:
+	if not await _open(0, &"", Ids.MODE_CONTRACT, 1, &"pantanal"):
+		return null
+	var mgr: WildlifeManager = _hunt.get("_wildlife") as WildlifeManager
+	_t.call("ok", mgr != null and _hunt.get_critter_ids().size() > 0, "o Pantanal montou a fauna")
+	if mgr == null or _hunt.get_critter_ids().is_empty():
+		return null
+	return mgr.get_critter(_hunt.get_critter_ids()[0])
+
+
+func _hit_zone(zone: HitZone) -> void:
+	var info: HitInfo = HitInfo.new()
+	info.damage = 30.0
+	info.position = zone.global_position
+	zone.receive_hit(info)
+
+
+## docs/plano_pantanal.md F5: shooting a protected animal charges ONE fine, tells the HUD with the exact text of
+## data/wildlife.json, is no hit and no kill, and the fine comes off the prize of the hunt.
+func _scn_pantanal_fine() -> void:
+	var critter: Critter = await _open_with_critter()
+	if critter == null:
+		return
+	_park()
+	var fine: int = critter.get_fine_money()
+	var species: StringName = critter.species
+	var signals: Array = []
+	var texts: Array[String] = []
+	_connect(GameEvents.protected_fauna_shot, func(sp: StringName, money: int) -> void: signals.append([sp, money]))
+	_connect(GameEvents.hud_message_requested, func(t: String, _d: float) -> void: texts.append(t))
+	var result: HuntResult = _hunt.get("_result") as HuntResult
+	var hits0: int = result.shots_hit
+	var hits_signal0: int = _hits
+	_hit_zone(critter.get_hit_zone(&"head"))
+	_hit_zone(critter.get_hit_zone(&"body"))
+	_hit_zone(critter.get_hit_zone(&"body"))
+	_t.call("eq", result.fines_money, fine, "uma multa so, do valor de wildlife.json")
+	_t.call("eq", signals, [[species, fine]], "protected_fauna_shot uma vez")
+	_t.call("ok", texts.has(String(Data.get_wildlife().get("fine_message", "?"))) and texts.has("Multa: fauna protegida"),
+		"mensagem exata do HUD (%s)" % str(texts))
+	_t.call("eq", result.shots_hit, hits0, "nao conta como acerto")
+	_t.call("eq", _hits, hits_signal0, "nenhum boar_hit")
+	_t.call("eq", _kills.size(), 0, "nenhum abate")
+	_t.call("eq", _hunt.get_boars_killed(), 0, "boars_killed intacto")
+	# It runs away and is gone from the map when the flight ends.
+	var id: int = critter.critter_id
+	var gone: bool = await _wait_until(func() -> bool: return not _hunt.get_critter_ids().has(id), 30.0)
+	_t.call("ok", gone, "o bicho atingido saiu do mapa")
+	_t.call("eq", _hunt.get_critter_position(id), Vector3.INF, "e a posicao some")
+	_t.call("eq", result.fines_money, fine, "sem multa extra durante a fuga")
+	# Forced victory pays the bonus; the fine comes off it.
+	_hunt.debug_force_end(HuntResult.Outcome.VICTORY)
+	await _sleep(0.5)
+	_t.call("eq", _ended.size(), 1, "hunt_ended 1x")
+	if _ended.is_empty():
+		return
+	var r: HuntResult = _ended[0]
+	_t.call("ok", r.contract_bonus > fine, "o bonus (%d) paga mais que a multa (%d)" % [r.contract_bonus, fine])
+	_t.call("eq", r.fines_money, fine, "fines_money no resultado")
+	_t.call("eq", r.total_money, maxi(0, r.money_from_kills + r.contract_bonus - r.fines_money), "total = abates + bonus - multas")
+	_t.call("eq", r.total_money, r.contract_bonus - fine, "e valeu bonus - multa")
+	_t.call("eq", int(r.to_dict().get("fines_money", -1)), fine, "to_dict leva a multa")
+	var money0: int = Profile.get_money()
+	Profile.apply_hunt_result(r)
+	_t.call("eq", Profile.get_money(), money0 + r.total_money, "a carteira recebe o total ja com a multa")
+
+
+func _scn_pantanal_fine_above_prize() -> void:
+	var critter: Critter = await _open_with_critter()
+	if critter == null:
+		return
+	_park()
+	var result: HuntResult = _hunt.get("_result") as HuntResult
+	result.fines_money = 100000000   # far above any prize
+	_hit_zone(critter.get_hit_zone(&"body"))
+	_hunt.debug_force_end(HuntResult.Outcome.VICTORY)
+	await _sleep(0.5)
+	_t.call("eq", _ended.size(), 1, "hunt_ended 1x")
+	if _ended.is_empty():
+		return
+	_t.call("ok", _ended[0].contract_bonus > 0, "ha bonus a descontar")
+	_t.call("eq", _ended[0].total_money, 0, "multa maior que o premio: 0, nunca negativo")
+	var money0: int = Profile.get_money()
+	Profile.apply_hunt_result(_ended[0])
+	_t.call("eq", Profile.get_money(), money0, "e a carteira nao perde nada")

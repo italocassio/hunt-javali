@@ -134,6 +134,14 @@ static func palette(type_id: StringName) -> Dictionary:
 				"leg": Color(0.03, 0.028, 0.026), "muzzle": Color(0.05, 0.043, 0.04), "cheek": Color(0.38, 0.36, 0.33),
 				"disc": Color(0.20, 0.15, 0.14), "lid": Color(0.26, 0.20, 0.18), "tip": Color(0.62, 0.60, 0.56), "tip_amount": 0.62,
 				"stripe": Color.BLACK, "stripe_amount": 0.0, "mane": 0.13, "mane_long": true, "tusk": 1.8, "tusk_w": 1.6}
+		Ids.MONTEIRO:
+			# Pantanal feral pig: lean (narrow trunk, belly tucked up so the legs read long), pale dusty sparse bristle,
+			# a dark crest standing out against it, long thin tusks that curl more than the boar's
+			return {"back": Color(0.44, 0.355, 0.265), "belly": Color(0.58, 0.49, 0.38), "dorsal": Color(0.12, 0.09, 0.065),
+				"leg": Color(0.25, 0.19, 0.14), "muzzle": Color(0.20, 0.15, 0.12), "cheek": Color(0.66, 0.58, 0.46),
+				"disc": Color(0.42, 0.32, 0.29), "lid": Color(0.40, 0.31, 0.25), "tip": Color(0.80, 0.71, 0.55), "tip_amount": 0.6,
+				"stripe": Color.BLACK, "stripe_amount": 0.0, "mane": 0.17, "mane_long": true, "tusk": 1.55, "tusk_w": 1.1,
+				"tusk_curl": 1.5, "round": 0.78}
 		_:
 			return {"back": Color(0.20, 0.15, 0.115), "belly": Color(0.28, 0.22, 0.17), "dorsal": Color(0.10, 0.08, 0.065),
 				"leg": Color(0.08, 0.065, 0.055), "muzzle": Color(0.12, 0.095, 0.08), "cheek": Color(0.42, 0.37, 0.31),
@@ -152,6 +160,8 @@ static func tusk_bucket(type_id: StringName, kg: float) -> int:
 			return clampi(int(round(inverse_lerp(180.0, 260.0, kg) * 2.0)), 0, 2)
 		Ids.BOSS:
 			return clampi(int(round(inverse_lerp(520.0, 640.0, kg) * 2.0)), 0, 2)
+		Ids.MONTEIRO:
+			return clampi(int(round(inverse_lerp(60.0, 130.0, kg) * 2.0)), 0, 2)
 	return 0
 
 
@@ -554,6 +564,7 @@ static func _head(k: BMesh, pal: Dictionary, res: Dictionary, bucket: int) -> vo
 	var tl: float = float(pal["tusk"]) * (1.0 + 0.12 * bucket)
 	if tl > 0.0:
 		var tw: float = pal["tusk_w"]
+		var curl: float = float(pal.get("tusk_curl", 1.0))
 		var ctrl: Array = [Vector3(0.046, -0.088, -0.092), Vector3(0.060, -0.082, -0.108), Vector3(0.074, -0.062, -0.120),
 			Vector3(0.082, -0.036, -0.122), Vector3(0.081, -0.014, -0.110)]
 		var root: Vector3 = ctrl[0]
@@ -569,7 +580,9 @@ static func _head(k: BMesh, pal: Dictionary, res: Dictionary, bucket: int) -> vo
 			var rr: PackedFloat32Array = PackedFloat32Array()
 			var npts: int = pts.size()
 			for j in npts:
-				var p: Vector3 = root + ((pts[j] as Vector3) - root) * tl
+				var d: Vector3 = ((pts[j] as Vector3) - root) * tl
+				d.y *= curl
+				var p: Vector3 = root + d
 				path.push_back(Vector3(p.x * sx, p.y, p.z))
 				var u: float = float(j) / float(npts - 1)
 				rr.push_back(lerpf(0.0105, 0.002, u * u) * tw)

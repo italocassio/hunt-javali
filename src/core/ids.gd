@@ -19,6 +19,7 @@ const SOW: StringName = &"sow"
 const BOAR: StringName = &"boar"
 const ALPHA: StringName = &"alpha"
 const BOSS: StringName = &"boss"      ## Horde level 2: the boss of the last wave (docs/plano_horda_boss.md)
+const MONTEIRO: StringName = &"monteiro"   ## Pantanal (plano_pantanal F5): leaner, faster boar of the Pantanal
 
 # Boar states
 const BS_WANDER: StringName = &"wander"
@@ -97,6 +98,13 @@ const PS_STALK: StringName = &"stalk"
 const PS_LUNGE: StringName = &"lunge"
 const PS_HOLD: StringName = &"hold"
 const PS_RETREAT: StringName = &"retreat"
+
+# Protected wildlife of the Pantanal (docs/plano_pantanal.md F5). WL_* are the species in data/wildlife.json
+# (WL_, not W_: W_ is the weapon prefix, and test_data checks every W_ against weapons.json).
+# No combat: shooting one costs a fine in R$ taken off the hunt reward, never a kill.
+const WL_CAPYBARA: StringName = &"capybara"
+const WL_JABIRU: StringName = &"jabiru"
+const WL_MARSH_DEER: StringName = &"marsh_deer"
 
 # Hunter statuses shown by the HUD (PlayerBase.get_status / GameEvents.hunter_status_changed)
 const S_WADING: StringName = &"wading"

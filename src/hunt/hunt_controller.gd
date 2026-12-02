@@ -9,6 +9,9 @@ const ARG_TIMING: String = "--hunt-timing"
 const ARG_NO_WARMUP: String = "--no-warmup"   # A/B measurements: skips the shader warm-up (world appears at once)
 const DOG_SIDE_OFFSET_M: float = 1.5
 const HAZARD_SEED_SALT: int = 0x5EED         # hazard roll seed = the hunt's seed xor this (the hunt stream is not consumed)
+## Wildlife draw seed = the hunt's seed xor this. MUST differ from HAZARD_SEED_SALT: the wildlife has its own stream, so
+## no hazard roll or boar draw ever changes because of the animals (the F4 anaconda moved the stingray roll once).
+const WILDLIFE_SEED_SALT: int = 0xFA17A
 const DEFAULT_END_DELAY_S: float = 2.5
 const AMBIENCE_LOOPS: Array[StringName] = [&"amb_cerrado_loop", &"amb_wind_loop"]
 const AMBIENCE_DB: float = -6.0
@@ -85,6 +88,7 @@ var _abandon: bool = false
 var _map_rect: Rect2 = Rect2(-128.0, -128.0, 256.0, 256.0)
 var _water: Array[WaterBody] = []      # cached after the props step: get_water_depth_at runs every frame
 var _hazards: HazardManager = null     # pantanal 1.0: zone hazards of the local hunter (null = none declared)
+var _wildlife: WildlifeManager = null  # pantanal F5: protected animals (null = the contract declares none)
 var _baits: Array[Bait] = []
 var _marks: Dictionary = {}            # boar_id -> world time when the mark expires
 var _marked_out: PackedVector3Array = PackedVector3Array()
@@ -403,6 +407,12 @@ func _assemble() -> void:
 	_create_hazards(contract)
 	t = _lap("hazards", t)
 
+	# 4c. Protected wildlife (pantanal F5): capybara, jabiru and marsh deer strolling the map, on every role, with no
+	# network traffic. A contract without a `wildlife` block (Mato Grosso) builds nothing.
+	t = Time.get_ticks_msec()
+	_create_wildlife(contract)
+	t = _lap("wildlife", t)
+
 	# 5. Dogs: offline the local hunter's; host one per hunter that brought one; client: puppets (replica)
 	if _net_role != Net.Role.CLIENT and not _dog_breeds().is_empty():
 		t = Time.get_ticks_msec()
@@ -705,6 +715,28 @@ func _create_hazards(contract: Dictionary) -> void:
 		_net_role != Net.Role.CLIENT)
 
 
+func _create_wildlife(contract: Dictionary) -> void:
+	if WildlifeManager.declared_total(contract) <= 0 or _map == null or _player == null:
+		return
+	_wildlife = WildlifeManager.new()
+	_wildlife.name = "Wildlife"
+	add_child(_wildlife)
+	_wildlife.fine_charged.connect(_on_wildlife_fine)
+	# Own seed, own stream: the hunt's rng and the hazards' are never touched.
+	_wildlife.setup(self, _map, _player, contract, int(rng.seed) ^ WILDLIFE_SEED_SALT)
+
+
+## The local hunter shot a protected animal (once per animal): the fine comes off the prize, the HUD says so and the
+## error sound answers. The animal is not a kill, not a hit and not a target of anything.
+func _on_wildlife_fine(species: StringName, fine_money: int) -> void:
+	if _over or _result == null:
+		return
+	_result.fines_money += fine_money
+	GameEvents.protected_fauna_shot.emit(species, fine_money)
+	GameEvents.hud_message_requested.emit(str(Data.get_wildlife().get("fine_message", "")), MSG_S)
+	Sfx.play(&"ui_error")
+
+
 func _create_player() -> PlayerBase:
 	if not OS.get_cmdline_user_args().has(ARG_FALLBACK_PLAYER):
 		var node: Node = AssetLoader.instantiate(ScenePaths.PLAYER)
@@ -847,7 +879,8 @@ func _finish(outcome: HuntResult.Outcome) -> void:
 	elif outcome == HuntResult.Outcome.VICTORY:
 		# Full bonus for every hunter in the room at the end, alive or not (section 6.10).
 		_result.contract_bonus = Profile.contract_bonus(_result.map_id, _result.contract_index, _result.crop_health_pct)
-	_result.total_money = _result.money_from_kills + _result.contract_bonus
+	# Fines of the protected wildlife come off the prize; without wildlife fines_money is 0 and nothing changes.
+	_result.total_money = maxi(0, _result.money_from_kills + _result.contract_bonus - _result.fines_money)
 	if _net_role != Net.Role.OFFLINE:
 		_result.team_kills = get_boars_killed()
 		_result.scoreboard = _build_scoreboard()
@@ -1684,6 +1717,20 @@ func get_predator_hit_zone(predator_id: int, zone: StringName) -> HitZone:
 		return null
 	var p: Predator = _hazards.get_predator(predator_id)
 	return p.get_hit_zone(zone) if p != null and p.is_alive() else null
+
+
+# --- Protected wildlife (pantanal F5). Local to this machine on every role: never replicated. ---
+
+func get_critter_ids() -> PackedInt32Array:
+	return _wildlife.get_critter_ids() if _wildlife != null else PackedInt32Array()
+
+
+func get_critter_position(critter_id: int) -> Vector3:
+	return _wildlife.get_critter_position(critter_id) if _wildlife != null else Vector3.INF
+
+
+func get_critter_species(critter_id: int) -> StringName:
+	return _wildlife.get_critter_species(critter_id) if _wildlife != null else &""
 
 
 func get_crop_rects() -> Array[Rect2]:

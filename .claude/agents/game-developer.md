@@ -1,7 +1,7 @@
 ---
 name: game-developer
 description: Desenvolvedor de gameplay em Godot 4. Implementa o caçador, armas, IA dos javalis e dos cães, mundo, fluxo da caçada, HUD e controles (teclado/mouse e toque). Use para implementar ou corrigir mecânicas jogáveis.
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, mcp__ai-memory__memory_query, mcp__ai-memory__memory_read_page
 model: sonnet
 effort: high
 ---
@@ -16,6 +16,8 @@ Responsabilidades:
 - Manter todo valor de balanceamento configurável via dados (`data/`), nunca fixo no código.
 
 Regras:
+- Antes de uma tarefa não trivial, consulte `mcp__ai-memory__memory_query` por decisões anteriores sobre
+  o sistema que você vai tocar; use `memory_read_page` para o detalhe.
 - Siga o contrato à risca: caminhos, nomes de nós, sinais e assinaturas. Se o contrato estiver
   errado ou incompleto, não improvise uma API nova em silêncio: faça o mínimo necessário e relate.
 - Escreva só nas pastas do pacote que recebeu. Não edite `assets/`, `data/`, `tests/` nem `project.godot`.

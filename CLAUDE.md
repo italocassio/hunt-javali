@@ -67,6 +67,11 @@ ou se morrer.
 
 ## Workflow
 - Analise antes de implementar.
+- Antes de planejar, decidir arquitetura ou retomar uma frente antiga, consulte a memória do projeto
+  (`mcp__ai-memory__memory_query`, `memory_read_page` para o detalhe, `memory_recent` para "onde paramos").
+  Decisão já tomada ali não se rederiva; se o pedido atual contradiz o que está registrado, aponte isso
+  antes de seguir. Ao final de uma frente, só grave memória durável quando o usuário pedir para lembrar
+  algo explicitamente — captura de rotina já é automática pelos hooks.
 - Mudanças pequenas e incrementais. Preserve o que já funciona.
 - Nunca presuma que algo funciona sem validar.
 
@@ -81,4 +86,7 @@ ou se morrer.
   decisão de arquitetura) roda em Fable. O limite de uso de 5 horas é o gargalo: gaste Fable onde julgamento pesa.
 - Dê a cada agente uma tarefa estreita: arquivos envolvidos, o que fica fora do escopo e critérios de aceite.
   Passe as decisões já tomadas, para ele não as rederivar.
+- Todo agente tem `mcp__ai-memory__memory_query` e `memory_read_page` e deve consultar a memória do
+  projeto antes de tarefa não trivial (ver instrução própria de cada agente). Isso não substitui você
+  passar as decisões já tomadas na tarefa.
 - Edite direto só quando a mudança for de poucas linhas em um arquivo já em contexto.

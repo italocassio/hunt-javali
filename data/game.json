@@ -128,6 +128,28 @@
     "spectate_height_m": 2.0,
     "name_tag_max_m": 120.0
   },
+  "share": {
+    "url": "https://italocassio.github.io/hunt-javali/",
+    "message": "Abati um javali de {weight} kg {place}. Duvido você bater! 🐗 Jogue: {url}",
+    "place_default_prefix": "em",
+    "place_prefix": {"mato_grosso": "no", "pantanal": "no"},
+    "file_name": "trofeu-javali.png",
+    "desktop_file_name": "trofeu-javali-{stamp}.png",
+    "card_size_px": 1080,
+    "prerender_delay_s": 0.6,
+    "result_poll_interval_s": 0.25,
+    "result_poll_timeout_s": 120.0,
+    "feedback_s": 3.0,
+    "url_revoke_delay_s": 30.0,
+    "button_text": "Compartilhar troféu",
+    "button_busy_text": "Preparando…",
+    "subtitle_contract": "Contrato {n}: {name}",
+    "subtitle_horde": "Horda Javali, {cleared} de {total} ondas",
+    "feedback_shared": "Troféu compartilhado.",
+    "feedback_downloaded": "Imagem baixada.",
+    "feedback_saved": "Imagem salva em {path}",
+    "feedback_failed": "Não foi possível gerar a imagem."
+  },
   "quality_presets": {
     "low":    {"shadows": false, "shadow_distance_m": 0,  "flora_density": 0.5,  "render_scale": 1.0,  "max_pixel_ratio": 1.5, "view_distance_m": 160},
     "medium": {"shadows": true,  "shadow_distance_m": 30, "flora_density": 0.75, "render_scale": 1.0,  "max_pixel_ratio": 2.0, "view_distance_m": 220},

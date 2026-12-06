@@ -48,6 +48,14 @@ const ZONE_NAMES: Dictionary = {"head": "cabeça", "vital": "vitais", "body": "c
 
 var _result: HuntResult = null
 var _total_label: Label = null
+# Trophy share (roadmap A1): the card is rendered while the player reads, so the tap can share at once.
+var _share_button: Button = null
+var _share_feedback: Label = null
+var _share_kill: KillInfo = null
+var _share_mode: StringName = TrophyShare.MODE_NONE
+var _share_png: PackedByteArray = PackedByteArray()
+var _share_busy: bool = false
+var _feedback_serial: int = 0
 
 
 func _ready() -> void:
@@ -114,6 +122,7 @@ func _build_body(body: VBoxContainer) -> void:
 		list.add_child(UiKit.muted("Nenhum javali abatido desta vez."))
 	for kill: KillInfo in _result.kills:
 		list.add_child(_build_kill_row(kill))
+	_build_share_row(left)
 
 	var right_scroll: Array = UiKit.scroll_list(10)
 	(right_scroll[0] as Control).size_flags_stretch_ratio = 1.0
@@ -316,6 +325,118 @@ func _value_row(caption: String, value: String, icon_id: StringName = &"") -> HB
 	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(right)
 	return row
+
+
+# --- Trophy share ---
+
+## "Compartilhar troféu" under the kill list (always visible, not in the scroll). Only when the local hunter killed a
+## boar and the platform can share. Starts disabled ("Preparando…") until the card image is ready.
+func _build_share_row(parent: VBoxContainer) -> void:
+	var cfg: Dictionary = TrophyShare.config()
+	_share_mode = TrophyShare.current_mode()
+	if _result == null or cfg.is_empty() or _share_mode == TrophyShare.MODE_NONE:
+		return
+	_share_kill = TrophyShare.pick_trophy(_result.kills, Net.get_local_slot())
+	if _share_kill == null:
+		return
+	_share_button = UiKit.button(str(cfg.get("button_busy_text", "")), "SecondaryButton", UiKit.MIN_TOUCH_PX, &"trophy")
+	_share_button.disabled = true
+	UiKit.mark(_share_button, self, "ShareButton")
+	_share_button.pressed.connect(_on_share)
+	parent.add_child(_share_button)
+	_share_feedback = UiKit.muted("")
+	_share_feedback.visible = false
+	UiKit.mark(_share_feedback, self, "ShareFeedback")
+	parent.add_child(_share_feedback)
+	_prepare_share.call_deferred()
+
+
+func _prepare_share() -> void:
+	var cfg: Dictionary = TrophyShare.config()
+	await get_tree().create_timer(float(cfg.get("prerender_delay_s", 0.0))).timeout
+	if not is_inside_tree():
+		return
+	var url: String = TrophyShare.resolve_url(ShareBridge.page_url(), cfg)
+	var map_name: String = _horde_map_name()
+	var info: Dictionary = TrophyShare.build_card_info(_result, _share_kill, UiKit.boar_name(_share_kill.type_id), map_name, url, cfg)
+	var text: String = TrophyShare.build_message(_share_kill.weight_kg, _result.map_id, map_name, url, cfg)
+	var png: PackedByteArray = await TrophyRenderer.render_png(self, info, int(cfg.get("card_size_px", 0)))
+	if not is_inside_tree():
+		return
+	var staged: bool = not png.is_empty()
+	if staged and _share_mode == TrophyShare.MODE_WEB:
+		staged = ShareBridge.stage(png, str(cfg.get("file_name", "")), text)
+	if not staged:
+		_share_button.visible = false   # no image to offer (e.g. no renderer): better no button than a dead one
+		return
+	_share_png = png
+	_share_button.text = UiKit.action_text(str(cfg.get("button_text", "")))
+	_share_button.disabled = false
+
+
+func _on_share() -> void:
+	if _share_busy or _share_png.is_empty():
+		return
+	var cfg: Dictionary = TrophyShare.config()
+	if _share_mode == TrophyShare.MODE_WEB:
+		# One synchronous eval right here: navigator.share needs the tap's user activation.
+		if ShareBridge.trigger(float(cfg.get("url_revoke_delay_s", 0.0))) == "none":
+			_show_feedback(str(cfg.get("feedback_failed", "")))
+			return
+		_wait_share_result()
+	else:
+		_save_to_pictures()
+
+
+func _wait_share_result() -> void:
+	var cfg: Dictionary = TrophyShare.config()
+	var interval: float = maxf(float(cfg.get("result_poll_interval_s", 0.0)), 0.05)
+	var timeout: float = float(cfg.get("result_poll_timeout_s", 0.0))
+	_share_busy = true
+	_share_button.disabled = true
+	var waited: float = 0.0
+	while ShareBridge.result() == ShareBridge.RESULT_PENDING and waited < timeout:
+		await get_tree().create_timer(interval).timeout
+		if not is_inside_tree():
+			return
+		waited += interval
+	_share_busy = false
+	_share_button.disabled = false
+	match ShareBridge.result():
+		ShareBridge.RESULT_SHARED:
+			_show_feedback(str(cfg.get("feedback_shared", "")))
+		ShareBridge.RESULT_DOWNLOADED:
+			_show_feedback(str(cfg.get("feedback_downloaded", "")))
+		ShareBridge.RESULT_FAILED:
+			_show_feedback(str(cfg.get("feedback_failed", "")))
+
+
+func _save_to_pictures() -> void:
+	var cfg: Dictionary = TrophyShare.config()
+	var dir: String = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	var path: String = dir.path_join(str(cfg.get("desktop_file_name", "")).format({"stamp": int(Time.get_unix_time_from_system())}))
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE) if dir != "" else null
+	if file == null:
+		_show_feedback(str(cfg.get("feedback_failed", "")))
+		return
+	file.store_buffer(_share_png)
+	file.close()
+	_show_feedback(str(cfg.get("feedback_saved", "")).format({"path": path}))
+
+
+func _show_feedback(text: String) -> void:
+	_feedback_serial += 1
+	var serial: int = _feedback_serial
+	_share_feedback.text = text
+	_share_feedback.visible = text != ""
+	await get_tree().create_timer(float(TrophyShare.config().get("feedback_s", 0.0))).timeout
+	if is_inside_tree() and serial == _feedback_serial:
+		_share_feedback.visible = false
+
+
+func _exit_tree() -> void:
+	if _share_mode == TrophyShare.MODE_WEB and not _share_png.is_empty():
+		ShareBridge.release()
 
 
 # --- Footer ---

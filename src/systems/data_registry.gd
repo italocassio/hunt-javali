@@ -340,6 +340,7 @@ func _validate() -> void:
 		if not _raw["game"].has(needed):
 			_errors.append("Data: game.json lacks '%s'" % needed)
 	_require_fields(_raw["game"].get("music", {}), ["track", "scenes", "volume_db", "fade_in_s", "fade_out_s"], "game.music")
+	_require_fields(_raw["game"].get("share", {}), ["url", "message", "file_name", "card_size_px", "button_text"], "game.share")
 	for wid: Variant in _raw["game"].get("economy", {}).get("start_weapons", []):
 		if not _index.get("weapons", {}).has(str(wid)):
 			_errors.append("Data: economy.start_weapons has unknown weapon '%s'" % wid)

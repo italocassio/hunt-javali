@@ -3,6 +3,18 @@
 O número da versão fica em `config/version` no `project.godot` e aparece na tela inicial e no menu.
 A entrada mais nova fica no topo.
 
+## 1.0.1 — 06/12/2026
+
+**Compartilhe o seu troféu.** Abateu um javali grande? Agora dá para mostrar.
+
+- **Botão "Compartilhar troféu" na tela de resultado.** Ele aparece sempre que você abateu pelo menos
+  um javali, na vitória ou na derrota.
+- **Cartão com o seu maior javali.** A imagem mostra o tipo, o peso em destaque, o mapa, o contrato ou a
+  horda e o endereço do jogo.
+- **Direto para o WhatsApp.** No celular abre o menu de compartilhar do aparelho com a imagem e o desafio
+  "Abati um javali de 87 kg no Mato Grosso. Duvido você bater!". Onde o navegador não compartilha
+  arquivos, a imagem é baixada.
+
 ## 0.9.18 — 02/12/2026
 
 **A sucuri chegou ao Pantanal.** O jacaré manda no corixo; a margem das baías agora tem dona.

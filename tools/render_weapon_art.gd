@@ -17,10 +17,10 @@ extends SceneTree
 ## outlines the top edges, warm brown fill and an amber kicker from below, dark warm studio sky with softbox
 ## strips for the gloss and metal reflections, soft amber halo in the alpha lifted above the gun.
 ## Framing: orthographic, from the gun's right side (+x in gun space): butt plate on the left, muzzle on the
-## right, bore horizontal; every gun fills FILL_WIDTH of the width (same convention for the five).
+## right, bore horizontal; the pair is staged together to fill the same width.
 ## Rendered SUPERSAMPLE times larger without MSAA and downsampled premultiplied, so edges have no dark fringe.
 
-const WEAPON_IDS: PackedStringArray = ["carbine_22", "shotgun_12", "rifle_308", "rifle_3006", "rifle_338", "knife"]
+const WEAPON_IDS: PackedStringArray = ["carbine_22", "shotgun_12", "rifle_308", "rifle_3006", "rifle_338", "dual_berettas", "knife"]
 const MODEL_PATH: String = "res://assets/models/weapons/showcase/%s_hd.gd"
 const DEFAULT_OUT: String = "res://assets/ui/weapons"
 const OUT_SIZE: Vector2i = Vector2i(1024, 512)
@@ -188,17 +188,28 @@ func _render(id: String) -> Image:
 	if script == null:
 		printerr("render_weapon_art: model not found for %s" % id)
 		return null
-	var gun: Node3D = script.new()
-	vp.add_child(gun)   # _ready builds the model
-	gun.call(&"set_hip_pose", false)
-	gun.call(&"set_cast_shadows", true)
-	gun.set_process(false)
+	var gun: Node3D
+	if id == "dual_berettas":
+		gun = Node3D.new()
+		vp.add_child(gun)
+		for sign_x: float in [-1.0, 1.0]:
+			var piece := MeshInstance3D.new()
+			piece.mesh = script.get_mesh()
+			piece.rotation = Vector3(0.085, -0.17, 0.0)
+			piece.position = Vector3(sign_x * 0.045, -sign_x * 0.026, -sign_x * 0.083)
+			gun.add_child(piece)
+	else:
+		gun = script.new()
+		vp.add_child(gun)   # _ready builds the model
+		gun.call(&"set_hip_pose", false)
+		gun.call(&"set_cast_shadows", true)
+		gun.set_process(false)
 
 	var bounds: AABB = _bounds(gun)
 	var cam: Camera3D = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.size = bounds.size.z / FILL_WIDTH
+	cam.size = (maxf(bounds.size.z, bounds.size.y * 2.0) if id == "dual_berettas" else bounds.size.z) / FILL_WIDTH
 	cam.near = 0.05
 	cam.far = 10.0
 	var center: Vector3 = bounds.get_center()

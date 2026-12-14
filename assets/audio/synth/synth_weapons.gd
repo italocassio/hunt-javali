@@ -4,7 +4,7 @@ extends RefCounted
 ## file assets/audio/sfx/<id>.mp3 is missing, see Sfx).
 
 
-const SHOT_IDS: Array[StringName] = [&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338"]
+const SHOT_IDS: Array[StringName] = [&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"shot_dual"]
 ## Ids written by build() (the shots are built lazily, see SHOT_IDS).
 const IDS: Array[StringName] = [&"dry_fire", &"reload_start", &"reload_end", &"bolt_cycle", &"pump_cycle",
 	&"weapon_swap", &"scope_in", &"scope_out", &"impact_dirt", &"impact_wood", &"impact_flesh", &"step_grass",
@@ -38,7 +38,19 @@ static func build_shot(id: StringName) -> AudioStreamWAV:
 		&"shot_308": return _shot(0.6, 1.0, 0.9, 0.05, 0.45, 150.0, 48.0, 0.9, 0.12, 0.3)
 		&"shot_3006": return _shot(0.65, 1.0, 0.85, 0.06, 0.38, 125.0, 42.0, 1.0, 0.15, 0.35)
 		&"shot_338": return _shot(0.9, 1.0, 0.8, 0.08, 0.3, 95.0, 30.0, 1.1, 0.22, 0.5)
+		&"shot_dual": return _shot_dual()
 	return null
+
+
+## Short pistol report with a bright mechanical snap and a quickly dying low body.
+## Its 0.20 s envelope ends before the next shot at the 0.22 s firing interval.
+static func _shot_dual() -> AudioStreamWAV:
+	var b: PackedFloat32Array = SynthDsp.buf(0.2)
+	SynthDsp.noise(b, 0.0, 0.065, 1.0, 0.012, 0.9, 0.2, 0.0005)
+	SynthDsp.tone(b, 0.0, 0.11, 240.0, 95.0, 0.65, 0.028, SynthDsp.SHAPE_SINE, 0.0005)
+	SynthDsp.tone(b, 0.006, 0.055, 3100.0, 1800.0, 0.22, 0.012, SynthDsp.SHAPE_TRI, 0.0005)
+	SynthDsp.noise(b, 0.025, 0.175, 0.18, 0.035, 0.2, 0.0, 0.004)
+	return SynthDsp.to_stream(b, 0.7)
 
 
 static func build(out: Dictionary) -> void:

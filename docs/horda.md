@@ -48,7 +48,7 @@ do jogador em PT-BR (exatamente como na §12).
 | D6 | Modo no fio: **um byte no fim** de `L_LOBBY` e de `L_START`. `NetCodec.PROTOCOL_VERSION` **continua 1**. | O servidor não lê registros de jogo; `config/version` 0.5.0 já separa salas de versões diferentes. |
 | D7 | Carcaças além de `max_carcasses` (12) ficam invisíveis (`visible = false`), não são liberadas. | Uma horda tem até ~190 abates: sem teto seriam ~1000 draw calls. Esconder evita referências a objeto liberado. |
 | D8 | A ceva de milho funciona em horda como hoje (atrai até 4 javalis a 80 m, não drena nada). | "Consumíveis como no contrato"; vira tática legítima de defesa. Ver questão Q4. |
-| D9 | Teclas `3`, `4`, `5` (ações novas `weapon_3`..`weapon_5`) escolhem as armas 3–5; `weapon_swap` (botão Trocar no toque) cicla todas. | No desktop `weapon_swap` não tem tecla; sem isso as armas 3–5 seriam inalcançáveis. No contrato as teclas novas não fazem nada (slot inexistente). |
+| D9 | Teclas `3` a `6` (ações `weapon_3`..`weapon_6`) escolhem as armas 3–6; `weapon_swap` (botão Trocar no toque) cicla todas. | No desktop `weapon_swap` não tem tecla; sem isso as armas 3–6 seriam inalcançáveis. No contrato as teclas novas não fazem nada (slot inexistente). |
 | D10 | Vitória em horda conta em `stats.hunts_won` (apply_hunt_result não muda). | Menor mudança; ver Q3. |
 | D11 | Mensagens de entrada de bando ("Uma vara saiu da mata!") são suprimidas em horda; fica só a do alfa. O anúncio de onda as substitui. | Uma onda de 30 javalis gera ~8 mensagens. |
 
@@ -357,7 +357,7 @@ Verificação do que existe, para mais de 2 armas:
 | `WeaponHolder.add_view/select` | lista sem limite | nenhuma |
 | `Player.setup` | itera `request.weapon_ids` sem limite | em horda itera `Data.get_weapon_ids()` (ordem do arquivo; slot 0 = `carbine_22` selecionada no início) e ignora `request.weapon_ids` |
 | `weapon_swap` / botão Trocar (toque) | `(_slot + 1) % _weapons.size()` | nenhuma (já cicla todas) |
-| `weapon_1`/`weapon_2` | slots 0/1 | ações novas `weapon_3`, `weapon_4`, `weapon_5` (teclas `3`, `4`, `5`) em `InputSetup.ACTIONS`, slots 2–4; slot inexistente = nada (contrato inalterado) |
+| `weapon_1`/`weapon_2` | slots 0/1 | ações `weapon_3` a `weapon_6` (teclas `3` a `6`) em `InputSetup.ACTIONS`, slots 2–5; slot inexistente = nada (contrato inalterado) |
 | `HUNTER_STATE.weapon u8` | índice em `Data.get_weapon_ids()` | nenhuma (cobre as 5) |
 | `L_READY weapon0/weapon1`, `NetPeerInfo.weapon_id` | resumo para o lobby / 1º visual do aliado | nenhuma (o `HUNTER_STATE` corrige a arma em mãos) |
 | `bot_select_weapon(slot)` | qualquer slot | nenhuma |
@@ -582,8 +582,8 @@ minimapa, bússola e o botão de modo do lobby. Fallback: quadrado/texto.
 ## 13. Desempenho, limites e riscos
 
 - **Orçamento:** igual ao do contrato 5 com 4 jogadores: ≤ 26 vivos (`hunt.max_alive_boars`), ≤ 12 carcaças
-  visíveis, + `BarnCorn` (≤ 900 tris, ≤ 8 instâncias). Cada `Player` instancia as 5 vistas de arma (≤ 1500 tris
-  cada, só uma visível): + ~3 `WeaponViewBase` ocultas na memória, sem draw call.
+  visíveis, + `BarnCorn` (≤ 900 tris, ≤ 8 instâncias). Cada `Player` instancia as seis vistas de arma e mantém apenas uma visível.
+  Os limites por modelo estão em `docs/arquitetura.md` §7.3.
 - **Ids:** ≤ 255 por partida (D3). `HuntHostSync` já avisa id > 255; com dados válidos não ocorre.
 - **R1 — Onda travada:** um javali que nunca chega nem morre (preso em quina de obstáculo) segura a onda para
   sempre. Mitigação: H3/H5 sempre o mandam ao anel; aceite de B mede que todos chegam a `eat` (§14). Se
@@ -658,7 +658,7 @@ Aceite:
 
 ### Pacote A — game-developer (Sonnet)
 
-Escopo: todas as armas e reserva infinita em horda; teclas 3–5; HUD de horda (§8).
+Escopo: todas as armas e reserva infinita em horda; teclas 3–6; HUD de horda (§8).
 Arquivos: `src/player/player.gd`, `src/weapons/weapon.gd`, `src/input/input_setup.gd`, `src/hud/hud.gd`,
 `src/hud/minimap.gd`, `src/hud/compass.gd`, `src/player/debug/sandbox_world.gd` (opção de horda),
 `src/player/debug/player_horde_test.gd|.tscn` (novo), `src/hud/debug/hud_horde_test.gd|.tscn` (novo).
@@ -667,8 +667,8 @@ Aceite:
 - `check_scripts` verde; nenhuma referência a classes de B/systems/N.
 - `tools/godot.sh --headless --fixed-fps 60 --path . res://src/player/debug/player_horde_test.tscn`: com
   `HuntRequest.make_debug(&"mato_grosso", 0, Ids.MODE_HORDE)`, `get_weapon_count() == Data.get_weapon_ids().size()`
-  e as armas na ordem do arquivo; `weapon_swap` 5× volta ao slot 0 passando por todos; `weapon_3` seleciona
-  `rifle_308`; esvaziar o pente e recarregar 3× mantém `get_ammo_reserve()` igual; `has_infinite_reserve()`;
+  e as armas na ordem do arquivo; `weapon_swap` 6× volta ao slot 0 passando por todos; `weapon_3` seleciona
+  `rifle_308` e `weapon_6` seleciona `dual_berettas`. Esvaziar o pente e recarregar 3× mantém `get_ammo_reserve()` igual; `has_infinite_reserve()`;
   com `make_debug()` (contrato) o comportamento e a reserva são os de hoje e `weapon_3` não troca nada.
 - `tools/godot.sh --headless --path . res://src/hud/debug/hud_horde_test.tscn`: mundo falso com `is_horde()`
   e sinais emitidos à mão → textos exatos de §8/§12 em `WaveLabel`, `WaveBanner`, barra e aviso; com mundo de

@@ -1144,6 +1144,8 @@ func _pump_discrete_input(delta: float) -> void:
 		_select_weapon(3)
 	if Input.is_action_just_pressed(&"weapon_5"):
 		_select_weapon(4)
+	if Input.is_action_just_pressed(&"weapon_6"):
+		_select_weapon(5)
 	if Input.is_action_just_pressed(&"weapon_swap"):
 		_select_weapon((_slot + 1) % maxi(_weapons.size(), 1))
 	if Input.is_action_just_pressed(&"knife"):
@@ -1479,7 +1481,7 @@ func _start_reload() -> void:
 	w.start_reload()
 
 
-## weapon_1..weapon_5 / weapon_swap (on touch, a tap on a weapon card). With the knife in the hand it goes back to
+## weapon_1..weapon_6 / weapon_swap (on touch, a tap on a weapon card). With the knife in the hand it goes back to
 ## the belt first (0.9.9), so asking for the weapon already in the hand is how the hunter drops the knife.
 func _select_weapon(slot: int) -> void:
 	if slot < 0 or slot >= _weapons.size() or not _alive or _reviving or _items_busy() or is_knife_swinging():

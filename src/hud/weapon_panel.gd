@@ -306,6 +306,9 @@ func set_weapons(weapon_ids: Array[StringName]) -> void:
 	_w_infinite.clear()
 	_w_mag_size.clear()
 	_shown.clear()   # the touch cards are rebuilt for the new list
+	var count := maxi(1, _weapon_ids.size())
+	var available := CONTENT_W_PX - CHIP_GAP_PX * (count - 1)
+	var chip_width := minf(CHIP_SIZE_PX.x, floorf(available / count))
 	for i: int in _weapon_ids.size():
 		var weapon_id: StringName = _weapon_ids[i]
 		_names.append(String(Data.get_weapon(weapon_id).get("name", String(weapon_id))))
@@ -318,6 +321,8 @@ func set_weapons(weapon_ids: Array[StringName]) -> void:
 		_paths.append(path if texture != null else "")
 		_textures.append(texture)
 		var chip: Chip = Chip.new()
+		chip.custom_minimum_size.x = chip_width
+		chip.portrait.size.x = maxf(0.0, chip_width - 2.0 * CHIP_ART_POS_PX.x)
 		chip.name = "Chip_%d" % (i + 1)
 		chip.portrait.texture = texture
 		chip.set_active(false)

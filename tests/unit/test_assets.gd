@@ -2,7 +2,7 @@ extends "res://tests/lib/test_case.gd"
 ## Asset contract (docs/arquitetura.md section 7): paths, base classes, required children, API calls,
 ## triangle/mesh budgets, root transform ownership, dimensions, flora, env, vfx, audio ids, UI theme/icons.
 
-const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338"]
+const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338", &"dual_berettas"]
 ## Count the model separately so a more detailed glove cannot satisfy the HD target.
 const HD_WEAPONS: Array[StringName] = [&"shotgun_12", &"rifle_308", &"rifle_3006"]
 const HD_WEAPON_MIN_TRIS: int = 16001
@@ -76,7 +76,7 @@ const FLORA_BUILD_INFO_MS: float = 200.0
 const FLORA_MAP_ID: StringName = &"mato_grosso"
 
 const SFX_IDS: Array[StringName] = [
-	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"dry_fire", &"reload_start", &"reload_end", &"reload_round", &"reload_shell",
+	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"shot_dual", &"dry_fire", &"reload_start", &"reload_end", &"reload_round", &"reload_shell",
 	&"bolt_cycle", &"pump_cycle", &"weapon_swap", &"scope_in", &"scope_out",
 	&"impact_dirt", &"impact_wood", &"impact_flesh",
 	&"step_grass", &"step_dirt", &"player_hurt", &"player_heal", &"player_death", &"heartbeat", &"binocular_in",
@@ -405,7 +405,13 @@ func test_weapon_views_contract() -> void:
 		var weapon_tris: int = _tree_tris(view.get_node("Gun/Body")) + _tree_tris(view.get_node("Gun/Mover"))
 		var arm_tris: int = _tree_tris(view) - weapon_tris
 		var limit: int = HD_WEAPON_MAX_TRIS if id in HD_WEAPONS else WEAPON_MAX_TRIS
-		if id in HD_WEAPONS:
+		if id == Ids.W_DUAL_BERETTAS:
+			limit = HD_WEAPON_MAX_TRIS * 2
+			var right := view.get_node("Gun/Body") as MeshInstance3D
+			var left := view.get_node("Gun/Mover") as MeshInstance3D
+			ok(right.mesh == left.mesh, "as duas instâncias compartilham a malha")
+			ok(weapon_tris >= 2 * HD_WEAPON_MIN_TRIS, "mais de 16 mil triângulos por peça")
+		elif id in HD_WEAPONS:
 			ok(weapon_tris >= HD_WEAPON_MIN_TRIS, "%s: %d triangulos sem bracos (>= %d)" % [id, weapon_tris, HD_WEAPON_MIN_TRIS])
 		ok(weapon_tris <= limit, "%s: %d triangulos sem bracos (<= %d)" % [id, weapon_tris, limit])
 		ok(arm_tris <= ARMS_MAX_TRIS, "%s: %d triangulos nos bracos (<= %d)" % [id, arm_tris, ARMS_MAX_TRIS])
@@ -552,6 +558,19 @@ func test_gun_views_ignore_play_melee() -> void:
 		eq(errors_since(mark).size(), 0, "%s: play_melee nao gera erros: %s" % [id, str(errors_since(mark))])
 		eq(_count_type(view, "Node"), nodes_before, "%s: play_melee nao cria nem remove nos" % id)
 		ok(is_instance_valid(view.get_muzzle()), "%s: Muzzle continua valido depois do play_melee" % id)
+
+
+func test_dual_portrait_and_icon() -> void:
+	for path: String in [ScenePaths.weapon_art(Ids.W_DUAL_BERETTAS), ScenePaths.icon(Ids.W_DUAL_BERETTAS)]:
+		var tex := load(path) as Texture2D
+		ok(tex != null, path)
+		if tex != null:
+			eq(tex.get_size(), Vector2(128, 128) if path.ends_with(".svg") else Vector2(1024, 512), path)
+			var img := tex.get_image()
+			if img.is_compressed():
+				img.decompress()
+			ok(img.get_used_rect().has_area(), "imagem visível em " + path)
+			ok(img.detect_alpha() != Image.ALPHA_NONE, "fundo transparente em " + path)
 
 
 func test_knife_art_and_icons_exist() -> void:

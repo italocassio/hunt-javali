@@ -115,7 +115,7 @@ func test_auto_reload_only_consumes_time_after_cooldown() -> void:
 
 func test_reload_timing_for_each_weapon_and_available_slot_count() -> void:
 	var expected_modes: Dictionary = {&"carbine_22": "magazine", &"shotgun_12": "single",
-		&"rifle_308": "single", &"rifle_3006": "single", &"rifle_338": "single"}
+		&"rifle_308": "single", &"rifle_3006": "single", &"rifle_338": "single", &"dual_berettas": "magazine"}
 	eq(Data.get_weapon_ids().size(), expected_modes.size(), "todos os modelos classificados")
 	for id: StringName in Data.get_weapon_ids():
 		var definition: Dictionary = Data.get_weapon(id)
@@ -153,3 +153,33 @@ func test_magazine_reload_remains_atomic_and_cannot_be_interrupted_by_fire() -> 
 	weapon._process(1.0)
 	eq(weapon.ammo_in_mag, 4)
 	eq(weapon.ammo_reserve, 1)
+
+
+func test_dual_alternates_only_on_accepted_shots_and_reloads_together() -> void:
+	var weapon := _weapon()
+	var camera := _camera()
+	var id := Ids.W_DUAL_BERETTAS
+	ok(weapon.setup(id))
+	weapon.def = weapon.def.duplicate(true)
+	weapon.def.pellets = 0
+	var scene := need_scene(ScenePaths.weapon_view(id))
+	var view := track(scene.instantiate()) as WeaponViewBase
+	view.setup(id)
+	weapon.fired.connect(func(_shot_id: int) -> void: view.play_fire())
+	eq([weapon.ammo_in_mag, weapon.ammo_reserve], [20, 80])
+	ok(weapon.fire(camera, 0.0, 0.0, [], null))
+	ok(view.get_muzzle().position.x > 0.0, "primeira mão")
+	ok(not weapon.fire(camera, 0.0, 0.0, [], null))
+	eq(weapon.ammo_in_mag, 19)
+	weapon._process(0.23)
+	ok(weapon.fire(camera, 0.0, 0.0, [], null))
+	ok(view.get_muzzle().position.x < 0.0, "o comando recusado não inverte a ordem")
+	weapon._process(0.23)
+	ok(weapon.start_reload())
+	weapon._process(2.3)
+	eq([weapon.ammo_in_mag, weapon.ammo_reserve], [18, 80])
+	weapon.holster()
+	ok(not weapon.is_reloading(), "guardar cancela a recarga")
+	ok(weapon.start_reload())
+	weapon._process(2.41)
+	eq([weapon.ammo_in_mag, weapon.ammo_reserve], [20, 78])

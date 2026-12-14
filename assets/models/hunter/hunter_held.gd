@@ -1,5 +1,5 @@
 extends RefCounted
-## What the third-person hunter holds: light versions of the five HD guns (same stock profiles, barrels, scopes
+## What the third-person hunter holds: light versions of the HD guns (same stock profiles, barrels, scopes
 ## and materials as showcase/<id>_hd.gd, at a fraction of the triangles, no baked AO) or binoculars when unarmed,
 ## each with BOTH gloved forearms baked in. The forearms are posed once by two-bone IK for the shouldered aim
 ## (hunter_rig.gd); at run time only the upper arms move (shoulder -> elbow), so the whole hold is one mesh.
@@ -15,6 +15,7 @@ const CarbineHD := preload("res://assets/models/weapons/showcase/carbine_22_hd.g
 const ShotgunHD := preload("res://assets/models/weapons/showcase/shotgun_12_hd.gd")
 const Rifle3006HD := preload("res://assets/models/weapons/showcase/rifle_3006_hd.gd")
 const Rifle338HD := preload("res://assets/models/weapons/showcase/rifle_338_hd.gd")
+const DualHD := preload("res://assets/models/weapons/showcase/dual_berettas_hd.gd")
 const Rig := preload("res://assets/models/hunter/hunter_rig.gd")
 const Body := preload("res://assets/models/hunter/hunter_body.gd")
 
@@ -25,6 +26,8 @@ const STOCK_POINTS: int = 10
 const SEGS: int = 8
 const BINOCULARS: StringName = &""
 const DEFAULT_GUN: StringName = &"carbine_22"
+const DUAL_AIM := Vector3(0.0, 0.38, -0.34)
+const DUAL: StringName = &"dual_berettas"
 const LENS: Array = [Color(0.05, 0.06, 0.08), 0.0, 0.08]
 const GUARD_SECTION: PackedVector2Array = [Vector2(0.005, 0.0018), Vector2(-0.005, 0.0018), Vector2(-0.005, -0.0018), Vector2(0.005, -0.0018)]
 
@@ -78,7 +81,7 @@ static func is_cached(id: StringName) -> bool:
 
 
 static func _key(id: StringName) -> StringName:
-	if id == BINOCULARS or SPECS.has(id):
+	if id == BINOCULARS or id == DUAL or SPECS.has(id):
 		return id
 	return DEFAULT_GUN
 
@@ -89,7 +92,13 @@ static func get_item(id: StringName) -> Dictionary:
 	var key: StringName = _key(id)
 	if not _cache.has(key):
 		var t0: int = Time.get_ticks_usec()
-		var item: Dictionary = _build_binoculars() if key == BINOCULARS else _build_gun(key)
+		var item: Dictionary
+		if key == BINOCULARS:
+			item = _build_binoculars()
+		elif key == DUAL:
+			item = _build_dual()
+		else:
+			item = _build_gun(key)
 		item["ms"] = float(Time.get_ticks_usec() - t0) / 1000.0
 		_cache[key] = item
 	return _cache[key]
@@ -310,6 +319,38 @@ static func _m3006_parts(k: HDMesh, curves: Dictionary) -> void:
 static func _m338_parts(k: HDMesh) -> void:
 	_fin(k, RifleHD.BLUED)
 	k.cbox(_v(0.47, -0.058), Vector3(0.024, 0.012, 0.15), 0.002)
+
+
+# Two stylized gold-and-black silhouettes, baked with both hands in one mesh.
+static func _build_dual() -> Dictionary:
+	var k: HDMesh = HDMesh.new()
+	var gold: Array = [DualHD.GOLD, 1.0, 0.34]
+	for sx: float in [-1.0, 1.0]:
+		var x: float = sx * 0.14
+		_fin(k, gold)
+		k.cbox(Vector3(x, 0.060, -0.066), Vector3(0.036, 0.036, 0.202), 0.004)
+		k.cbox(Vector3(x, 0.024, -0.005), Vector3(0.032, 0.037, 0.080), 0.003)
+		_fin(k, RifleHD.SCOPE_BLACK)
+		k.cbox(Vector3(x, -0.012, 0.006), Vector3(0.029, 0.095, 0.043), 0.003)
+		k.cbox(Vector3(x, 0.080, -0.066), Vector3(0.020, 0.004, 0.130), 0.001)
+		k.lathe([Vector3(0.0, 0.008, 0), Vector3(0.002, 0.008, 0), Vector3(0.002, 0.0, 0)], 8,
+			Vector3(x, 0.060, -0.167), Vector3.FORWARD)
+		_fin(k, gold)
+		k.cbox(Vector3(x, -0.058, 0.006), Vector3(0.032, 0.006, 0.046), 0.001)
+	var built: Dictionary = k.build()
+	var mats: Dictionary = {SURF_HARD: DualHD.get_material(), SURF_CLOTH: ArmsHD.get_material()}
+	var right: Vector3 = Vector3(0.14, 0.0, 0.0)
+	var left: Vector3 = Vector3(-0.14, 0.0, 0.0)
+	var aim: Transform3D = Rig.aim_xf(Basis(Vector3.RIGHT, Rig.AIM_LEAN), Rig.BLADE, 0.0, Vector3.ZERO, DUAL_AIM)
+	var poses: Dictionary = {
+		"aim": _variant(built, k.triangle_count(), mats, aim, right, left, BINO_POLES, true),
+		"low": _variant(built, k.triangle_count(), mats, Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0.0, 0.18, -0.25)), right, left, BINO_POLES, true),
+		"reload": _variant(built, k.triangle_count(), mats, Transform3D(Basis(Vector3.RIGHT, 0.20), Vector3(0.0, 0.30, -0.27)), right, left, BINO_POLES, true),
+		"dead": _variant(built, k.triangle_count(), mats, Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0.0, 0.30, -0.20)), right, left, DEAD_POLES, true),
+	}
+	return {"poses": poses, "anchor": Vector3.ZERO, "muzzle": Vector3(0.14, 0.06, -0.175),
+		"muzzles": [Vector3(0.14, 0.06, -0.175), Vector3(-0.14, 0.06, -0.175)], "flash": 0.50,
+		"gun_tris": k.triangle_count(), "tris": maxi(maxi(poses["aim"]["tris"], poses["low"]["tris"]), poses["reload"]["tris"])}
 
 
 # --- binoculars ------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@ legenda de teclas, nomes nos botões de toque; §4, §6.8, §8.4, §9.1, §14; 1
 graus e colaterais, marcadores comuns à bússola e ao minimapa, minimapa com imagem do mapa gerada na CPU, Preparação
 sem teclas de atalho; §2, §6.8, §6.9, §6.10, §8.1, §8.4, §9.1, §11, §12, §13.1, §14, Apêndice A; 1.4 (implementado
 em 0.8.3): divergências aceitas pelo coordenador registradas em §6.8, §6.10, §8.4, §11, §12, §13.1 e §14; 1.5 = fase 6,
-jogo 0.8.4: painel da arma com retrato, munição grande e fileira de armas 1–5 (`WeaponPanel`), vida em barra larga
+jogo 0.8.4: painel da arma com retrato, munição grande e fileira de armas 1–6 (`WeaponPanel`), vida em barra larga
 embaixo no centro (`HealthStrip`), barra de itens sobe 26 px, FPS sozinho no canto superior esquerdo, painel da arma
 na coluna da esquerda no toque; §2, §4, §6.8, §7.9, §8.4, §12, §13.1, §14; 1.5 (implementado para 0.8.4):
 divergências aceitas pelo coordenador registradas em §6.8, §8.4, §12 e §14, e as folgas do toque refeitas no canvas
@@ -346,7 +346,7 @@ Registradas por **`InputSetup`** (`res://src/input/input_setup.gd`, Pacote A) em
 | `crouch` | Ctrl (esq.), C | — | botão Agachar (alterna) |
 | `weapon_1` | 1 | — | — |
 | `weapon_2` | 2 | — | — |
-| `weapon_3`, `weapon_4`, `weapon_5` (0.5.0) | 3, 4, 5 | — | — (slot inexistente = nada; na horda há 5 armas, `docs/horda.md` §7) |
+| `weapon_3`, `weapon_4`, `weapon_5`, `weapon_6` | 3, 4, 5, 6 | — | — (apenas vagas disponíveis, até 6 na Horda, `docs/horda.md` §7) |
 | `weapon_swap` | — | — | botão Trocar arma (cicla todas as armas carregadas) |
 | `dog_command` | E | — | botão Cão (só existe com cão na caçada, §8.4) |
 | `use_medkit` | Q | — | botão do kit (só se equipado) |
@@ -378,8 +378,8 @@ Apertar a tecla de um item que não veio na caçada mostra "Você não trouxe es
 caçadas, no toque, com `?hints=0` ou com a árvore pausada, H não faz nada. Nenhuma outra tecla mudou.
 
 **Fileira de armas (1.5, jogo 0.8.4).** Nenhuma ação nova. O `WeaponPanel` (§8.4) mostra, em cada arma carregada de
-índice `i` (0 = primeira), o rótulo `InputSetup.get_key_label(StringName("weapon_%d" % (i + 1)))` ("1"…"5"), só no
-teclado/mouse. É só vista: quem troca de arma continua sendo o `Player` (`weapon_1`…`weapon_5`, `weapon_swap`); a
+índice `i` (0 = primeira), o rótulo `InputSetup.get_key_label(StringName("weapon_%d" % (i + 1)))` ("1"…"6"), só no
+teclado/mouse. É só vista: quem troca de arma continua sendo o `Player` (`weapon_1`…`weapon_6`, `weapon_swap`); a
 fileira não é tocável no toque (o botão Trocar já existe).
 
 **Mouse injetado.** Com `emulate_mouse_from_touch=true`, todo toque gera um clique de mouse falso
@@ -399,7 +399,7 @@ emulação.
 API de `InputSetup` (sem `class_name`):
 ```gdscript
 const ACTIONS: PackedStringArray = ["move_forward","move_back","move_left","move_right","fire","aim",
-	"zoom_in","zoom_out","reload","sprint","crouch","weapon_1","weapon_2","weapon_3","weapon_4","weapon_5",
+	"zoom_in","zoom_out","reload","sprint","crouch","weapon_1","weapon_2","weapon_3","weapon_4","weapon_5","weapon_6",
 	"weapon_swap","dog_command","use_medkit","use_corn_bait","use_scout_drone","use_binoculars",
 	"spectate_next","pause","help"]
 ## Usable item id -> its action. The insertion order is THE order of the item slots (quickbar, touch row).
@@ -935,7 +935,7 @@ foi usado.
 | `play_point() -> void` | pose de amarração (aponta), loop até `set_locomotion(>0)` |
 
 ### 7.3 Armas em primeira pessoa — `res://assets/models/weapons/<weapon_id>_view.tscn`
-Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho por
+Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338`, `dual_berettas` (caminho por
 `ScenePaths.weapon_view(id)`).
 - Raiz: `Node3D` estendendo `WeaponViewBase` (script compartilhado `res://assets/models/weapons/weapon_view.gd`
   é permitido; `setup(weapon_id)` escolhe o modelo).
@@ -954,6 +954,10 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho
 - Em primeira pessoa, a 12, a .308 e a .30-06 usam de 16 001 a 24 000 triângulos cada, somando
   `Gun/Body` e `Gun/Mover`. A .22 e a .338 usam até 10 000 cada. Os dois braços com luvas têm
   orçamento próprio de até 12 000 triângulos no total. A terceira pessoa usa malhas simplificadas.
+- As Berettas duplas ocupam uma vaga. Cada mão usa uma instância da mesma malha de 19 484 triângulos.
+  Cada disparo aceito alterna o lado do clarão e do recuo. A opção de mão esquerda espelha o conjunto.
+  A recarga de 2,4 s repõe as duas juntas, até o limite combinado de 20 tiros. A reserva inicial é de
+  80 no contrato. Na Horda, a dupla ocupa a sexta posição e segue a regra de reserva do nível.
 - A cena completa mantém até 4 `MeshInstance3D` e 4 materiais, com texturas procedurais de até 1024 px,
   `cast_shadow = OFF` e sem luz no flash.
 - API:
@@ -1103,7 +1107,7 @@ Ids (quem toca entre parênteses):
 
 | Grupo | Ids |
 |---|---|
-| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `dry_fire`, `reload_start`, `reload_end`, `reload_round`, `reload_shell`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
+| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `shot_dual`, `dry_fire`, `reload_start`, `reload_end`, `reload_round`, `reload_shell`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
 | Impactos (A) | `impact_dirt`, `impact_wood`, `impact_flesh` |
 | Jogador (A) | `step_grass`, `step_dirt`, `player_hurt`, `player_heal`, `player_death`, `heartbeat`, `binocular_in`; 1.8 (jogo 0.9.10): `bandage_wrap`, `drink_gulp`, `bait_throw` (gestos de item, §7.13) |
 | HUD (A) | `hit_marker`, `kill_confirm`, `crop_alarm`, `drone_buzz` |
@@ -1620,7 +1624,7 @@ nos botões de toque. Só vistas: o `Hud` as cria em `_ready`, decide quando apa
 - **Legenda** (`Hud/Root/TopRight/LegendPanel`, na coluna do minimapa, abaixo do cartão do cão; só teclado/mouse).
   Começa **aberta**: grade de 2 pares tecla/texto por linha (fonte 16 px; a coluna da direita fica a 1280×720 entre
   y 354 e 497 com cão, acima do painel da arma). Linhas, em ordem: "WASD Mover", "Mouse Atirar / Mirar", "R
-  Recarregar", "Shift Correr", "Ctrl Agachar", "1–5 Armas", uma por item usável da caçada (tecla da ação de
+  Recarregar", "Shift Correr", "Ctrl Agachar", "1–6 Armas", uma por item usável da caçada (tecla da ação de
   `ITEM_ACTIONS`, texto = `short_name`: "Q Kit", "G Ceva", "V Drone", "B Binóculo"), "E Mandar o cão" (só com
   cão) e "H Recolher". **H** (`help`) recolhe a legenda para a aba "H: Ajuda" e reabre. Todo rótulo de tecla vem de
   `InputSetup.get_key_label`; só o rótulo "Mouse" é texto fixo (o mouse não tem ação de teclado). A legenda não tem
@@ -1828,7 +1832,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
 | `RELOAD_BAR_H_PX` | `6.0` | `ReloadBar`: largura do conteúdo, variação `CropBar`, `modulate` `COLOR_AMBER`; visível só recarregando, valor `progress × 100` |
 | `CHIP_SIZE_PX` | `Vector2(40, 28)` | cada `Row/Chip_<n>` |
 | `CHIP_ART_SIZE_PX` | `Vector2(36, 18)` | `Chip_<n>/Portrait`, em (2, 8) dentro do chip |
-| `CHIP_GAP_PX` | `6` | separação da `Row`; 5 chips = 224 px, cabe exato |
+| `CHIP_GAP_PX` | `6` | espaço entre ícones. Com seis armas, a largura de cada ícone passa de 40 para 32 px |
 | `CHIP_KEY_FONT_PX` | `12` | `Chip_<n>/Key` em (2, 0), fundo `COLOR_KEY_BG` como a letra da `Quickbar`; invisível no toque |
 | `CHIP_BORDER_PX` | `2.0` | borda do chip ativo em `COLOR_AMBER` |
 | `INACTIVE_ALPHA` | `0.5` | `modulate.a` dos chips não ativos (o ativo fica em 1,0) |
@@ -1839,7 +1843,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
   chips da esquerda para a direita na ordem 1…N). Altura aproximada do conteúdo: 75 px só com nome e linha principal,
   107 px com a fileira, 117 px com fileira e recarga.
 - **Fileira:** visível só com 2 armas ou mais (com uma arma não há o que escolher). Um chip por arma carregada, nunca
-  por slot vazio: na caçada normal até 2 (`loadout.weapon_slots`), na horda 5. Fundo arredondado (raio 4)
+  por slot vazio: na caçada normal até 2 (`loadout.weapon_slots`), na Horda 6. Fundo arredondado (raio 4)
   `COLOR_CHIP_BG`, retrato pequeno, tecla `InputSetup.get_key_label(StringName("weapon_%d" % n))` no teclado/mouse
   (§4); o ativo com borda âmbar e alfa 1,0, os outros com `INACTIVE_ALPHA`. Só informativa: `mouse_filter` ignorado em
   tudo, nos dois modos.
@@ -1849,7 +1853,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
   textura serve ao retrato grande e ao chip. Todo `TextureRect` de retrato usa `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`,
   `EXPAND_IGNORE_SIZE` e `STRETCH_KEEP_ASPECT_CENTERED` (§7.9). Sem textura nenhuma o retrato fica vazio e o nome
   continua. Não usar `UiKit` (é de `src/ui/`, do game-systems; o HUD só depende de `ScenePaths`/`AssetLoader`).
-- **Nome:** `String(Data.get_weapon(id).get("name", String(id)))`, lido em `set_weapons`. Os 5 nomes de `weapons.json`
+- **Nome:** `String(Data.get_weapon(id).get("name", String(id)))`, lido em `set_weapons`. Os 6 nomes de `weapons.json`
   cabem em 224 px a 15 px salvo talvez "Rifle .30-06 semiautomático", que pode perder as últimas letras para a
   reticência (aceito).
 - **Por quadro:** `set_ammo`/`set_active` só tocam `text`/cor quando o valor muda; `set_reload` muda `visible`/`value`.
@@ -1921,7 +1925,7 @@ Resíduos aceitos (documentados para não virarem bug):
 `--horde`, `--items=…` com `leather_vest` para o colete, `--touch=on`, `--frames=600`). Aplicados depois do `setup`,
 nesta ordem (implementado em 0.8.4):
 - `--hp=<1-100>`: `player.debug_set_health(player.get_max_health() * N / 100.0)`.
-- `--slot=<1-5>`: `player.bot_select_weapon(n − 1)` (chip realçado e retrato da arma `n`).
+- `--slot=<1-6>`: `player.bot_select_weapon(n − 1)` (chip realçado e retrato da arma `n`).
 - `--mag=<n>`: `player.get_weapon().ammo_in_mag = n`, depois do `--slot`, então vale para a arma **na mão** (com
   `--slot=2 --mag=1` é o pente da espingarda; sem `--slot`, o da arma inicial); para ver o pente baixo em vermelho.
 
@@ -2487,7 +2491,15 @@ As unidades já carregadas permanecem disponíveis e a etapa incompleta não gas
      "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.5, "ads_spread_deg": 0.05, "move_spread_add_deg": 3.0, "ads_time_s": 0.35,
      "ads_zoom_min": 3.0, "ads_zoom_max": 8.0, "scoped": true, "reticle_kind": 1,
-     "recoil_pitch_deg": 5.5, "recoil_recover_s": 0.4, "noise_radius_m": 160.0, "shot_sfx": "shot_338"}
+     "recoil_pitch_deg": 5.5, "recoil_recover_s": 0.4, "noise_radius_m": 160.0, "shot_sfx": "shot_338"},
+    {"id": "dual_berettas", "name": "Berettas duplas", "description": "Duas pistolas douradas em uma só vaga. Os tiros alternam entre as mãos e a recarga repõe as duas de uma vez.",
+     "price": 8000, "currency": "money", "damage": 30.0, "pellets": 1,
+     "falloff_start_m": 20.0, "falloff_end_m": 80.0, "min_damage_mult": 0.35, "max_range_m": 100.0,
+     "fire_interval_s": 0.22, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 20, "reserve_ammo": 80, "reload_s": 2.4,
+     "reload_mode": "magazine",
+     "hip_spread_deg": 3.0, "ads_spread_deg": 1.0, "move_spread_add_deg": 2.0, "ads_time_s": 0.18,
+     "ads_zoom_min": 1.2, "ads_zoom_max": 1.2, "scoped": false, "reticle_kind": 0,
+     "recoil_pitch_deg": 1.3, "recoil_recover_s": 0.18, "noise_radius_m": 100.0, "shot_sfx": "shot_dual"}
   ]
 }
 ```
@@ -3115,8 +3127,8 @@ entrada e os 8 de teste de §6.8), `HealthStrip` (`HEIGHT_PX`, `set_health`, `se
 o `contract_sigs` cobre os métodos das duas vistas e os dois do `Player`; a constante `HealthStrip.HEIGHT_PX` é
 conferida pelo teste unitário, não pelo `contract_sigs`, como registra o comentário dele):
 - `WeaponPanel` solto (sem `Hud`): `set_weapons([carbine_22, shotgun_12])` → chips `Chip_1`, `Chip_2`, fileira visível,
-  teclas "1" e "2" (iguais a `InputSetup.get_key_label(&"weapon_1"/&"weapon_2")`); com uma arma a fileira some; com as 5
-  há `Chip_1`…`Chip_5` e nenhum `Chip_6`; `set_active(1)` → `get_active_index() == 1`, nome "Espingarda calibre 12",
+  teclas "1" e "2" (iguais a `InputSetup.get_key_label(&"weapon_1"/&"weapon_2")`); com uma arma a fileira some; com as 6
+  há `Chip_1`…`Chip_6` e nenhum `Chip_7`; `set_active(1)` → `get_active_index() == 1`, nome "Espingarda calibre 12",
   `get_portrait_path() == ScenePaths.weapon_art(&"shotgun_12")`; `set_active(9)` não muda nada; id sem PNG nem SVG
   (lista com um id falso) → `get_portrait_path() == ""` sem erro fatal; `set_ammo(5, 30, false, 10)` → "5" e "| 30", não
   baixa; `set_ammo(2, 30, false, 10)` → baixa (2 ≤ 2,5); `set_ammo(0, 0, false, 5)` → baixa; `set_ammo(3, 0, true, 5)` →
@@ -3304,7 +3316,7 @@ Critérios de aceite:
 
 ### art-director (assets)
 Arquivos: `assets/audio/sfx_library.gd` (+ `assets/audio/synth/*.gd`), `assets/models/boar/boar_visual.tscn|.gd`,
-`assets/models/dog/dog_visual.tscn|.gd`, `assets/models/weapons/{carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338}_view.tscn`
+`assets/models/dog/dog_visual.tscn|.gd`, `assets/models/weapons/{carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338,dual_berettas}_view.tscn`
 + `weapon_view.gd`, `assets/models/props/{farmhouse,barn,water_tank,fence_segment,gate,corn_bait,feed_trough}.tscn`,
 `assets/models/flora/flora_library.gd`, `assets/materials/terrain.tres`, `water.tres`,
 `assets/shaders/*.gdshader`, `assets/env/mato_grosso_env.tscn` (+ script), `assets/vfx/{impact_dust,impact_blood,impact_wood}.tscn`,
@@ -3557,8 +3569,8 @@ Critérios de aceite:
      esquerda além do FPS (se ligado).
   2. `--slot=2 --mag=1 --hp=25`: retrato e nome da espingarda, chip "2" realçado, pente "1" em vermelho, barra vermelha
      e "25".
-  3. `--horde --weapons=carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338 --slot=5`: cinco chips de "1" a "5" na
-     largura do painel, "5" realçado, retrato do .338, reserva "| ∞".
+  3. `--horde --weapons=carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338,dual_berettas --slot=6`: seis chips de "1" a "6" na
+     largura do painel, "6" realçado, retrato das Berettas duplas, reserva "| ∞".
   4. `--weapons=rifle_308 --items=medkit`: sem fileira (uma arma), sem colete (barra mais larga), retrato do .308.
   5. Os itens 1 e 3 com `--touch=on` a 1558×720 e 960×720: painel da arma na coluna da esquerda (x ≈ 128–376 no
      canvas virtual, base em `A − 320`: y 400 a 1558×720, y 640 na janela 960×720, cujo canvas é 1280×960) sem tocar slider, joystick, fileira de botões de item nem faixa da dica; chips sem número; faixa de vida de
@@ -3614,7 +3626,7 @@ do `HUNTER_STATE`: por isso aliados não veem nem ouvem o golpe, e ele conta com
 **Mudança de desenho em 0.9.9 (pedida pelo dono; substitui a §1.4/§2.6 do plano no ponto do uso).** A faca deixou de ser
 um golpe avulso e virou **arma branca equipável**: a ação `knife` (X, botão Faca) **equipa e desequipa**, a faca **fica na
 mão**, e quem golpeia é a ação `fire` (clique esquerdo, botão Tiro), um golpe por aperto, com a mesma `swing_interval_s`.
-`weapon_1`..`weapon_5`, `weapon_swap` e o toque num cartão de arma desequipam e selecionam a arma. Equipar é instantâneo;
+`weapon_1`..`weapon_6`, `weapon_swap` e o toque num cartão de arma desequipam e selecionam a arma. Equipar é instantâneo;
 com a faca na mão não há mira, recarga nem binóculo; morte, queda e espectador desequipam, e o revive volta com a arma. O
 `WeaponPanel` mostra "Faca" sem munição enquanto ela está na mão. **Nada disso muda a rede, os dados ou o acerto**: o
 golpe continua sendo o mesmo `C_SHOT` com o índice 254, com o mesmo alcance, ajuda de mira e dano por nível.
@@ -4025,6 +4037,7 @@ const W_SHOTGUN_12: StringName = &"shotgun_12"
 const W_RIFLE_308: StringName = &"rifle_308"
 const W_RIFLE_3006: StringName = &"rifle_3006"
 const W_RIFLE_338: StringName = &"rifle_338"
+const W_DUAL_BERETTAS: StringName = &"dual_berettas"
 
 # Equipment
 const I_BINOCULARS: StringName = &"binoculars"

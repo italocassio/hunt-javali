@@ -60,6 +60,7 @@ func test_panel_two_weapons_make_two_chips_a_visible_row_and_the_first_active() 
 	var panel: WeaponPanel = _panel()
 	ok(panel.has_node("Row/Chip_1"), "Chip_1")
 	ok(panel.has_node("Row/Chip_2"), "Chip_2")
+	near(_chip(panel, 1).custom_minimum_size.x, 40.0, 0.01, "contrato preserva largura original do chip")
 	ok(not panel.has_node("Row/Chip_3"), "sem Chip_3")
 	ok(panel.is_row_visible(), "fileira visivel com 2 armas")
 	eq(panel.get_weapon_ids(), TWO_WEAPONS, "get_weapon_ids")
@@ -88,15 +89,16 @@ func test_panel_one_weapon_hides_the_row_but_keeps_the_chip() -> void:
 	_end()
 
 
-func test_panel_five_weapons_make_five_chips_and_no_sixth() -> void:
+func test_panel_six_weapons_make_six_chips_and_no_seventh() -> void:
 	var ids: Array[StringName] = Data.get_weapon_ids()
-	eq(ids.size(), 5, "weapons.json tem 5 armas")
+	eq(ids.size(), 6, "weapons.json tem 6 armas")
 	var panel: WeaponPanel = _panel(ids)
-	for n: int in range(1, 6):
+	for n: int in range(1, 7):
 		ok(panel.has_node("Row/Chip_%d" % n), "Chip_%d" % n)
 		eq(panel.get_chip_key_text(n - 1), str(n), "tecla do chip %d" % n)
-	ok(not panel.has_node("Row/Chip_6"), "sem Chip_6")
+	ok(not panel.has_node("Row/Chip_7"), "sem Chip_7")
 	ok(panel.is_row_visible(), "fileira visivel")
+	near(_chip(panel, 1).custom_minimum_size.x, 32.0, 0.01, "seis chips cabem no quadro")
 	eq(panel.get_active_index(), 0, "ativa a 0")
 	_end()
 
@@ -291,7 +293,7 @@ func test_panel_touch_hides_the_chip_keys_and_swaps_the_row_for_cards() -> void:
 	eq(panel.get_card_count(), 0, "teclado: nenhum cartao")
 	panel.set_touch(true)
 	panel.set_weapons(Data.get_weapon_ids())
-	for i: int in 5:
+	for i: int in 6:
 		eq(panel.get_chip_key_text(i), "", "refazer em modo toque: chip %d sem tecla" % i)
 	_end()
 
@@ -326,7 +328,9 @@ func test_panel_touch_cards_follow_the_weapons_the_active_one_and_the_ammo() -> 
 	panel.set_weapons(Data.get_weapon_ids())
 	eq(panel.get_card_weapon_indices(), [0, 1] as Array[int], "horda: arma 1 e a proxima")
 	panel.set_active(4)
-	eq(panel.get_card_weapon_indices(), [4, 0] as Array[int], "horda: a ultima e a primeira (volta ao ciclo)")
+	eq(panel.get_card_weapon_indices(), [4, 5] as Array[int], "horda: penultima e ultima")
+	panel.set_active(5)
+	eq(panel.get_card_weapon_indices(), [5, 0] as Array[int], "horda: a ultima e a primeira (volta ao ciclo)")
 	eq(panel.get_card_count(), 2, "horda: no maximo dois cartoes")
 	_end()
 
@@ -346,13 +350,13 @@ func test_panel_nothing_is_clickable() -> void:
 	_end()
 
 
-func test_panel_five_weapons_with_big_numbers_keep_the_content_width() -> void:
+func test_panel_six_weapons_with_big_numbers_keep_the_content_width() -> void:
 	var panel: WeaponPanel = _panel(Data.get_weapon_ids())
 	panel.set_active(3)   # the longest name: ".30-06 semiautomatico"
 	panel.set_ammo(10, 999, false, 10)
 	panel.set_reload(true, 0.5)
 	await frames(2)
-	near(panel.get_combined_minimum_size().x, WeaponPanel.CONTENT_W_PX, 0.5, "5 chips + numeros grandes: 224 px")
+	near(panel.get_combined_minimum_size().x, WeaponPanel.CONTENT_W_PX, 0.5, "6 chips + numeros grandes: 224 px")
 	near(panel.custom_minimum_size.x, 224.0, 0.001, "custom_minimum_size.x")
 	eq((panel.get_node("Name") as Label).text_overrun_behavior, TextServer.OVERRUN_TRIM_ELLIPSIS, "nome com reticencia")
 	_end()
@@ -1232,7 +1236,7 @@ func test_hud_horde_has_all_weapons_and_an_infinite_reserve() -> void:
 	var panel: WeaponPanel = _panel_of(hud)
 	ok(player.has_infinite_reserve(), "horda: reserva infinita no Player")
 	eq(player.get_weapon_ids(), Data.get_weapon_ids(), "horda: todas as armas, na ordem do arquivo")
-	eq(panel.get_weapon_ids().size(), 5, "5 chips")
+	eq(panel.get_weapon_ids().size(), 6, "6 chips")
 	ok(panel.is_row_visible(), "fileira visivel")
 	eq(panel.get_reserve_text(), "| ∞", "reserva infinita")
 	eq(panel.get_mag_text(), str(player.get_ammo_in_mag()), "pente")
@@ -1240,8 +1244,37 @@ func test_hud_horde_has_all_weapons_and_an_infinite_reserve() -> void:
 	await frames(2)
 	eq(panel.get_active_index(), 3, "slot 3")
 	eq(panel.get_reserve_text(), "| ∞", "continua infinita na outra arma")
-	for n: int in range(1, 6):
+	for n: int in range(1, 7):
 		eq(panel.get_chip_key_text(n - 1), str(n), "tecla %d" % n)
+	_end()
+
+
+func test_hud_touch_selects_the_sixth_weapon_and_wraps_to_first() -> void:
+	var hud: Hud = await _spawn(ONE_WEAPON, [] as Array[StringName], true)
+	if hud == null:
+		_end()
+		return
+	var player: Player = _player_of(hud)
+	player.bot_select_weapon(4)
+	InputSetup.set_touch_override("on")
+	await frames(2)
+	var touch: TouchControls = hud.get("_touch") as TouchControls
+	var rects: Array[Rect2] = touch.get_weapon_card_rects()
+	eq(_panel_of(hud).get_card_weapon_indices(), [4, 5] as Array[int], "cartao seguinte e a sexta arma")
+	if rects.size() == 2:
+		var event: InputEventScreenTouch = InputEventScreenTouch.new()
+		event.index = 42
+		event.position = rects[1].get_center()
+		event.pressed = true
+		touch._input(event)
+		ok(Input.is_action_pressed(&"weapon_6"), "toque aciona weapon_6")
+		await frames(2)
+		eq(player.get_weapon_slot(), 5, "toque seleciona a sexta arma")
+		eq(_panel_of(hud).get_card_weapon_indices(), [5, 0] as Array[int], "sexta arma retorna a primeira")
+		event.pressed = false
+		touch._input(event)
+	else:
+		fail("dois cartoes de arma esperados")
 	_end()
 
 
@@ -1370,7 +1403,7 @@ func test_hud_bottom_stack_offsets_and_no_overlap() -> void:
 	if quickbar.visible:
 		var quick_rect: Rect2 = _rect_of(quickbar)
 		ok(quick_rect.end.y <= strip_rect.position.y - Hud.BOTTOM_STACK_GAP_PX + 0.5, "barra de itens acima da faixa, com folga")
-	# the weapon frame: 5 weapons and a reload, the biggest it gets
+	# the weapon frame: 6 weapons and a reload, the biggest it gets
 	_panel_of(hud).set_reload(true, 0.5)
 	await frames(2)
 	var frame_rect: Rect2 = _rect_of(_frame_of(hud))

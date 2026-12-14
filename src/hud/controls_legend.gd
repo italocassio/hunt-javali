@@ -23,7 +23,7 @@ const ROWS_BEFORE_ITEMS: Array[Dictionary] = [
 	{"id": ROW_RELOAD, "actions": [&"reload"], "joiner": "", "text": "Recarregar"},
 	{"id": ROW_SPRINT, "actions": [&"sprint"], "joiner": "", "text": "Correr"},
 	{"id": ROW_CROUCH, "actions": [&"crouch"], "joiner": "", "text": "Agachar"},
-	{"id": ROW_WEAPONS, "actions": [&"weapon_1", &"weapon_5"], "joiner": "–", "text": "Armas"},
+	{"id": ROW_WEAPONS, "actions": [&"weapon_1", &"weapon_6"], "joiner": "–", "text": "Armas"},
 	{"id": ROW_KNIFE, "actions": [&"knife"], "joiner": "", "text": "Faca"},
 ]
 const TEXT_DOG: String = "Mandar o cão"

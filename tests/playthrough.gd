@@ -70,7 +70,7 @@ func _run() -> void:
 	await _case("abandon_ends_once", _scn_abandon)
 	await _case("death_has_priority_over_crop", _scn_priority)
 	await _case("force_end_is_idempotent", _scn_force_end)
-	for weapon_id: StringName in [&"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338"]:
+	for weapon_id: StringName in [&"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338", Ids.W_DUAL_BERETTAS]:
 		await _case("victory_with_%s" % weapon_id, _scn_weapon.bind(weapon_id))
 	await _case("contract_keeps_finite_reserve_and_no_horde_signals", _scn_contract_reserve_still_spent)
 	await _case("horde_h1_victory_all_waves_real_shot_and_debug_kills", _scn_horde_victory)
@@ -918,14 +918,14 @@ func _scn_contract_reserve_still_spent() -> void:
 	p.bot_reload()
 	await _wait_until(func() -> bool: return not p.is_reloading(), 30.0)
 	_t.call("ok", p.get_ammo_reserve() < reserve0, "contrato: a recarga gasta a reserva (%d -> %d)" % [reserve0, p.get_ammo_reserve()])
-	# keys 3..5 do nothing in the contract
+	# keys 3..6 do nothing in the contract
 	var before: StringName = p.get_current_weapon_id()
-	for action_name: String in ["weapon_3", "weapon_4", "weapon_5"]:
+	for action_name: String in ["weapon_3", "weapon_4", "weapon_5", "weapon_6"]:
 		Input.action_press(action_name)
 		await _sleep(0.2)
 		Input.action_release(action_name)
 		await _sleep(0.1)
-	_t.call("eq", p.get_current_weapon_id(), before, "contrato: teclas 3-5 nao trocam de arma")
+	_t.call("eq", p.get_current_weapon_id(), before, "contrato: teclas 3-6 nao trocam de arma")
 	_t.call("eq", _hunt.get_mode(), Ids.MODE_CONTRACT, "contrato: get_mode")
 	_t.call("ok", not _hunt.is_horde(), "contrato: is_horde falso")
 	_t.call("eq", _hunt.get_horde_wave(), 0, "contrato: get_horde_wave 0")

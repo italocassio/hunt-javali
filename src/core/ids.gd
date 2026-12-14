@@ -52,6 +52,7 @@ const W_SHOTGUN_12: StringName = &"shotgun_12"
 const W_RIFLE_308: StringName = &"rifle_308"
 const W_RIFLE_3006: StringName = &"rifle_3006"
 const W_RIFLE_338: StringName = &"rifle_338"
+const W_DUAL_BERETTAS: StringName = &"dual_berettas"
 
 # Equipment
 const I_BINOCULARS: StringName = &"binoculars"

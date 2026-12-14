@@ -1117,3 +1117,15 @@ func test_pantanal_contracts_follow_the_plan() -> void:
 	eq(int(Data.get_contract(&"pantanal", 0)["bonus_money"]), 4000, "bonus inicial")
 	eq(int(Data.get_contract(&"pantanal", 4)["bonus_money"]), 20000, "bonus final")
 	ok((Data.get_contract(&"pantanal", 4)["groups"][0]["members"] as Array).has("alpha"), "contrato 5 tem o alfa")
+
+
+func test_dual_berettas_purchase() -> void:
+	var id := Ids.W_DUAL_BERETTAS
+	eq(Data.get_weapon_ids().find(id), 5, "sexta opção da Horda")
+	var wi: Array = _shop_world(7999)
+	eq(Shop.buy(id, wi[0], wi[1]), &"insufficient_funds")
+	wi[0].add(1, Ids.MONEY)
+	eq(Shop.buy(id, wi[0], wi[1]), &"ok")
+	eq(wi[0].money, 0)
+	eq(wi[1].get_count(id), 1, "uma única entrada para a dupla")
+	eq(Shop.buy(id, wi[0], wi[1]), &"already_owned")

@@ -1071,16 +1071,21 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
 - Fallback: `MapEnvironmentBase.create_fallback()`.
 
 ### 7.8 Biblioteca de sons — autoload `Sfx` (`res://assets/audio/sfx_library.gd`)
-Toca os MP3 gravados em `res://assets/audio/sfx/<id>.mp3` (um por id; gerados com ElevenLabs a partir de
-`assets/audio/sfx_prompts.json`; carregados no `_ready()`, 83–134 ms em desktop, ~2,9 MB). Para cada id sem
+Carrega os MP3 de `res://assets/audio/sfx/<id>.mp3` em `_ready()`. O catálogo
+`assets/audio/sfx_prompts.json` registra as referências de geração. A sirene da Horda usa síntese original.
+Os seis disparos e os dois efeitos de ciclo combinam gravações do projeto com camadas sintetizadas
+e mixadas antes da importação. Para cada id sem
 arquivo, cai na síntese procedural (`AudioStreamWAV` 22050 Hz, mono, 16 bits; só roda se faltar arquivo;
-≤ 400 ms de CPU em desktop). Todo id do `Sfx` tem MP3 gravado (63 ids, desde a 0.9.15), então a síntese nunca roda em jogo e existe só como rede de segurança. Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
+≤ 400 ms de CPU em desktop). Todo id do `Sfx` tem MP3 gravado, então a síntese nunca roda em jogo e existe só como rede de segurança. Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
 `AudioStreamMP3.loop = true`. Exceção explícita à regra de arte 100% procedural: estes MP3 são os únicos
 binários de áudio permitidos (`check_scripts` os isenta). Os barramentos `SFX`, `Ambience`, `UI` (filhos de `Master`) são declarados em
 `res://default_bus_layout.tres`: na Web (modo "sample"), barramento criado em código com `AudioServer.add_bus`
 não chega ao `Master` e o som some. O `Sfx` só os cria em código se faltarem (rede de segurança).
 **Sem efeitos de barramento** (na Web o modo "sample" os ignora). Pool: 12 `AudioStreamPlayer3D`
 (`unit_size = 8`, `max_distance = 250`) + 6 `AudioStreamPlayer`; ao esgotar, rouba o mais antigo.
+Os avisos de início e fim de onda usam um `AudioStreamPlayer` separado no barramento `SFX`.
+O início tem ajuste de −2,5 dB para tocar junto com os disparos. O fim da partida interrompe o aviso.
+Disparos locais com tom padrão variam até 2% em sequência, sem consumir números aleatórios do jogo.
 ```gdscript
 func has_sound(id: StringName) -> bool
 func play(id: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void               # 2D

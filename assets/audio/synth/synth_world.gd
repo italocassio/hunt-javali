@@ -115,21 +115,20 @@ static func _defeat() -> AudioStreamWAV:
 	return SynthDsp.to_stream(b, 0.55)
 
 
-## Low horn (berrante), ~1.5 s: a short pickup note, then a long one that bends up a little.
+## Shorter mono fallback for the outdoor siren. Keep the phase continuous as the rotor slows.
 static func _horde_wave_start() -> AudioStreamWAV:
-	var b: PackedFloat32Array = SynthDsp.buf(1.6)
-	var low: float = SynthDsp.note(-26.0)   # ~98 Hz
-	var high: float = SynthDsp.note(-21.0)
-	SynthDsp.tone(b, 0.0, 0.32, low, low * 1.02, 0.6, 0.6, SynthDsp.SHAPE_SAW, 0.05, 0.0, 0.0, 5.5, 0.006)
-	SynthDsp.tone(b, 0.0, 0.32, low * 2.0, low * 2.04, 0.25, 0.4, SynthDsp.SHAPE_TRI, 0.05)
-	SynthDsp.tone(b, 0.38, 1.2, high * 0.96, high, 0.6, 0.9, SynthDsp.SHAPE_SAW, 0.07, 0.0, 0.0, 5.5, 0.008)
-	SynthDsp.tone(b, 0.38, 1.2, high * 1.92, high * 2.0, 0.25, 0.7, SynthDsp.SHAPE_TRI, 0.07)
-	SynthDsp.noise(b, 0.38, 1.0, 0.05, 0.6, 0.15, 0.0, 0.1)
-	SynthDsp.drive(b, 1.4)
-	return SynthDsp.to_stream(b, 0.65)
+	var b: PackedFloat32Array = SynthDsp.buf(2.6)
+	var phase: float = 0.0
+	for i: int in b.size():
+		var t: float = float(i) / SynthDsp.RATE
+		var speed: float = (1.0 - exp(-t / 0.23)) * (1.0 - 0.8 * smoothstep(1.65, 2.6, t))
+		phase += TAU * (235.0 + 385.0 * speed) / SynthDsp.RATE
+		var horn: float = sin(phase) + 0.53 * sin(2.0 * phase + 0.4) + 0.29 * sin(3.0 * phase + 0.8)
+		var pulse: float = 0.78 + 0.22 * sin(phase / 95.0)
+		b[i] = horn * pulse * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(1.85, 2.6, t))
+	return SynthDsp.to_stream(b, 0.48)
 
 
-## Relief vinette, ~1 s: soft rising three-note arpeggio, lighter than the victory sting.
 ## Boss entrance roar, ~2.4 s: sub-bass growl with a ragged amplitude, a gravelly saw layer sliding down and a
 ## breathy noise tail. Low and long on purpose, it should be felt before it is heard.
 static func _boss_roar() -> AudioStreamWAV:
@@ -143,6 +142,7 @@ static func _boss_roar() -> AudioStreamWAV:
 	return SynthDsp.to_stream(b, 0.85)
 
 
+## Relief vignette, shorter and lighter than the victory sting.
 static func _horde_wave_clear() -> AudioStreamWAV:
 	var b: PackedFloat32Array = SynthDsp.buf(1.1)
 	var seq: Array = [-5.0, -1.0, 2.0]

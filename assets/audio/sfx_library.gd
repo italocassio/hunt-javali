@@ -6,6 +6,11 @@ extends Node
 
 const POOL_3D: int = 12
 const POOL_2D: int = 6
+# Small, repeatable changes in tone without consuming gameplay random numbers.
+const SHOT_PITCHES: Array[float] = [1.0, 0.982, 1.012, 0.993, 1.02, 0.987, 1.006]
+const WAVE_START: StringName = &"horde_wave_start"
+const SIREN_TRIM_DB: float = -2.5   # Leave headroom for the first shots over the siren.
+const WAVE_CLEAR: StringName = &"horde_wave_clear"
 const BUS_SFX: StringName = &"SFX"
 const BUS_AMBIENCE: StringName = &"Ambience"
 const BUS_UI: StringName = &"UI"
@@ -28,6 +33,8 @@ var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _pool_2d: Array[AudioStreamPlayer] = []
 var _next_3d: int = 0
 var _next_2d: int = 0
+var _next_shot_pitch: int = 0
+var _wave_player: AudioStreamPlayer
 var _loops: Dictionary = {}
 var synth_ms: float = 0.0   # time spent synthesizing fallback sounds (0 when every file exists)
 var load_ms: float = 0.0   # time spent loading the recorded files at startup
@@ -68,6 +75,11 @@ func _ready() -> void:
 		q.bus = BUS_SFX
 		add_child(q)
 		_pool_2d.append(q)
+	# Keep the wave cue audible even when footsteps and shots cycle through all six voices.
+	_wave_player = AudioStreamPlayer.new()
+	_wave_player.bus = BUS_SFX
+	add_child(_wave_player)
+	GameEvents.hunt_ended.connect(_wave_player.stop.unbind(1))
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = BUS_AMBIENCE
 	add_child(_music_player)
@@ -182,8 +194,17 @@ func play(id: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	var s: AudioStream = _get_stream(id)
 	if s == null:
 		return
-	var p: AudioStreamPlayer = _pool_2d[_next_2d]
-	_next_2d = (_next_2d + 1) % POOL_2D
+	var p: AudioStreamPlayer
+	if id == WAVE_START or id == WAVE_CLEAR:
+		p = _wave_player
+		if id == WAVE_START:
+			volume_db += SIREN_TRIM_DB
+	else:
+		p = _pool_2d[_next_2d]
+		_next_2d = (_next_2d + 1) % POOL_2D
+	if SynthWeapons.SHOT_IDS.has(id) and pitch == 1.0:
+		pitch = SHOT_PITCHES[_next_shot_pitch]
+		_next_shot_pitch = (_next_shot_pitch + 1) % SHOT_PITCHES.size()
 	p.stop()
 	p.stream = s
 	p.bus = BUS_UI if String(id).begins_with(UI_PREFIX) else BUS_SFX

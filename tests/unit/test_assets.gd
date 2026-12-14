@@ -1060,6 +1060,32 @@ func test_energy_drink_icon_and_sound_exist() -> void:
 	await frames(2)
 
 
+func test_wave_siren_survives_a_busy_mix() -> void:
+	Sfx.play(&"horde_wave_start")
+	var cue: AudioStreamPlayer = Sfx.get(&"_wave_player")
+	var pool: Array = Sfx.get(&"_pool_2d")
+	var pitches: Array[float] = []
+	for i: int in pool.size() + 2:
+		var voice: AudioStreamPlayer = pool[Sfx.get(&"_next_2d")]
+		Sfx.play(&"shot_dual")
+		ok(voice.pitch_scale >= 0.97 and voice.pitch_scale <= 1.03, "variacao discreta")
+		pitches.append(voice.pitch_scale)
+		Sfx.play(&"step_grass")
+	ok(pitches[0] != pitches[1], "disparos consecutivos variam o timbre")
+	ok(cue.playing and cue.stream == Sfx.get(&"_streams")[&"horde_wave_start"], "sons curtos preservam a sirene")
+	eq(cue.bus, &"SFX", "sirene segue o volume dos efeitos")
+	ok(cue.volume_db < 0.0, "reserva margem para os disparos durante a sirene")
+	var explicit_voice: AudioStreamPlayer = pool[Sfx.get(&"_next_2d")]
+	Sfx.play(&"shot_22", -6.0, 1.25)
+	eq(explicit_voice.pitch_scale, 1.25, "respeita pitch explicito")
+	eq(explicit_voice.volume_db, -6.0, "respeita volume explicito")
+	Sfx.play(&"horde_wave_clear")
+	ok(cue.stream == Sfx.get(&"_streams")[&"horde_wave_clear"], "fim da onda substitui o aviso de inicio")
+	eq(cue.volume_db, 0.0, "o ajuste da sirene nao afeta o fim da onda")
+	cue.stop()
+	await frames(2)
+
+
 func test_horde_sounds_exist_and_play() -> void:
 	for id: StringName in [&"horde_wave_start", &"horde_wave_clear"]:
 		ok(Sfx.has_sound(id), "Sfx.has_sound(%s)" % id)
@@ -1080,7 +1106,8 @@ func test_horde_sounds_exist_and_play() -> void:
 			var bytes_per_sample: float = 2.0 if stream.format == AudioStreamWAV.FORMAT_16_BITS else 1.0
 			var channels: float = 2.0 if stream.stereo else 1.0
 			var seconds: float = float(stream.data.size()) / float(maxi(stream.mix_rate, 1)) / bytes_per_sample / channels
-			ok(seconds > 0.3 and seconds < 3.0, "%s dura %.2f s (esperado ~1 a 1,5 s)" % [id, seconds])
+			var expected: float = 2.6 if id == &"horde_wave_start" else 1.1
+			ok(absf(seconds - expected) < 0.05, "%s dura %.2f s (esperado %.1f s)" % [id, seconds, expected])
 	await frames(2)
 
 

@@ -564,7 +564,7 @@ Fallback (B): `CornStockVisualBase.create_fallback()` (6 cones amarelos que enco
 
 | Id | Quem toca | Descrição |
 |---|---|---|
-| `horde_wave_start` | A (HUD) | berrante/corneta grave e curta, ~1,5 s, anuncia a onda |
+| `horde_wave_start` | A (HUD) | sirene de 3 s com aceleração e desaceleração, em canal próprio no barramento SFX |
 | `horde_wave_clear` | A (HUD) | vinheta curta de alívio, ~1 s, mais leve que `victory_sting` |
 | `boar_boss_roar` (0.9.11) | B (`Boar.start()`, `BoarPuppet._ready()`) | rugido grave do chefão, ~2,4 s, uma vez ao entrar; som lazy de `assets/audio/synth/synth_world.gd`, via `Sfx.play_3d` |
 

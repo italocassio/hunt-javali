@@ -1,0 +1,12 @@
+interface:
+  display_name: "GMF Jogos"
+  short_description: "Design, produção e desenvolvimento de jogos em Godot"
+  default_prompt: "Use $gmf-games para definir, implementar ou validar esta parte do jogo com os papéis adequados ao trabalho."
+  icon_small: "./assets/icon.svg"
+  icon_large: "./assets/icon.svg"
+
+policy:
+  products:
+    - "CHAT"
+    - "CODEX"
+  allow_implicit_invocation: true

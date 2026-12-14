@@ -176,6 +176,7 @@ const PROFILE_METHODS: Array[String] = [
 	"is_contract_unlocked(map_id: StringName, index: int) -> bool",
 	"is_contract_completed(map_id: StringName, index: int) -> bool",
 	"get_stats() -> Dictionary",
+	"build_solo_horde_request(level: int) -> HuntRequest",
 	"build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest",
 	"kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool, map_id: StringName, contract_index: int) -> int",
 	"contract_bonus(map_id: StringName, contract_index: int, crop_health_pct: float) -> int",
@@ -229,6 +230,7 @@ const ROUTER_METHODS: Array[String] = [
 	"scene_has_music(scene_path: String) -> bool",
 	"set_pending_request(request: HuntRequest) -> void",
 	"get_pending_request() -> HuntRequest",
+	"prepare_solo_horde(level: int = 1) -> void",
 	"start_hunt(request: HuntRequest) -> void",
 	"finish_hunt(result: HuntResult) -> void",
 ]
@@ -245,7 +247,7 @@ const AUTOLOADS: Dictionary = {
 }
 const AUTOLOAD_ORDER: Array[String] = ["GameEvents", "Data", "Profile", "InputSetup", "Sfx", "Router", "Net"]
 
-const ROUTER_PROPERTIES: Array[String] = ["selected_map_id", "selected_contract_index", "last_result"]
+const ROUTER_PROPERTIES: Array[String] = ["selected_map_id", "selected_contract_index", "solo_horde_level", "last_result"]
 const PROFILE_CONSTANTS: Array[String] = ["SAVE_VERSION", "DEFAULT_SAVE_PATH"]
 const INPUT_CONSTANTS: Array[String] = ["ACTIONS", "ITEM_ACTIONS"]
 

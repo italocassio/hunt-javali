@@ -9,7 +9,7 @@ const WAVES_CLEARED: int = 5
 const EXPECTED_TITLES: Dictionary = {
 	HuntResult.Outcome.VICTORY: "Celeiro defendido!",
 	HuntResult.Outcome.DEFEAT_CROP: "O celeiro foi devorado",
-	HuntResult.Outcome.DEFEAT_DEATH: "Derrota: os caçadores caíram",
+	HuntResult.Outcome.DEFEAT_DEATH: "Você caiu",
 	HuntResult.Outcome.ABANDONED: "Horda abandonada",
 	HuntResult.Outcome.DISCONNECTED: "Conexão perdida: a caçada foi encerrada",
 }
@@ -27,6 +27,7 @@ func _run() -> void:
 	var saved_result: HuntResult = Router.last_result
 	for outcome: int in EXPECTED_TITLES:
 		await _check_horde(outcome)
+	await _check_network()
 	await _check_level_2()
 	await _check_contract_unchanged()
 	Router.last_result = saved_result
@@ -107,13 +108,24 @@ func _check_horde(outcome: int) -> void:
 	_ok(text.contains("Abates: 3") and not text.contains(" de 20 javalis"), "%s abates sem 'de N'" % tag)
 	_ok(not text.contains("Próximo contrato liberado") and not text.contains("ainda não estava liberado"), "%s sem meta de proximo contrato" % tag)
 	var retry: Button = screen.get_node_or_null("%RetryButton") as Button
-	_ok(retry != null and not retry.visible, "%s RetryButton invisivel" % tag)
+	_ok(retry != null and retry.visible == (outcome != HuntResult.Outcome.DISCONNECTED), "%s repetir apenas na horda solo" % tag)
 	var cont: Button = screen.get_node_or_null("%ContinueButton") as Button
 	_ok(cont != null and cont.visible, "%s ContinueButton visivel" % tag)
 	if outcome == HuntResult.Outcome.VICTORY:
 		_ok(text.contains("Celeiro em 87% de "), "%s Celeiro em 87%% de ..." % tag)
 	elif outcome != HuntResult.Outcome.DISCONNECTED:
 		_ok(text.contains("Só na vitória (até "), "%s Só na vitória (até ...)" % tag)
+	screen.queue_free()
+	await get_tree().process_frame
+
+
+func _check_network() -> void:
+	var r: HuntResult = _make_result(HuntResult.Outcome.DEFEAT_DEATH, true)
+	r.player_count = 2
+	var screen: Control = await _screen(r)
+	_ok(_joined(screen).contains("Derrota: os caçadores caíram"), "horda em equipe preserva titulo")
+	var retry: Button = screen.get_node_or_null("%RetryButton") as Button
+	_ok(retry != null and not retry.visible, "sem repeticao solo em resultado de equipe")
 	screen.queue_free()
 	await get_tree().process_frame
 

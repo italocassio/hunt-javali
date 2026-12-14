@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#FFE1A0"/><stop offset=".48" stop-color="#EDAC38"/><stop offset="1" stop-color="#A86418"/>
+    </linearGradient>
+    <g id="side" stroke="#241C16" stroke-width="2.5" stroke-linejoin="round">
+      <path fill="#454344" d="M14 57H38L29 94H8Z"/>
+      <path fill="none" stroke="#D69438" stroke-width="4" d="M34 62H51V69Q51 77 41 77H32"/>
+      <path fill="url(#gold)" d="M8 37L14 31H23L25 34H75L77 30H82V52H68L64 60H36L31 65H14L16 54H8Z"/>
+      <path fill="#211F20" d="M36 34H67V40H36ZM10 94H30V98H8Z"/>
+      <path d="M16 40L13 49M21 40L18 49M26 40L23 49M28 70L16 84M43 48H74" stroke-width="3" fill="none"/>
+      <path d="M12 94H27M16 36H32" stroke="#FFDC80" stroke-width="3"/>
+    </g>
+  </defs>
+  <use xlink:href="#side" transform="translate(6 3) rotate(-13 20 58)"/>
+  <use xlink:href="#side" transform="translate(121 25) scale(-1 1) rotate(-13 20 58)"/>
+</svg>

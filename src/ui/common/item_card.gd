@@ -145,7 +145,14 @@ static func stats_text(id: StringName) -> String:
 			var parts: PackedStringArray = ["Dano %s" % dmg]
 			parts.append("Alcance %d m" % int(def.get("max_range_m", 0)))
 			parts.append("Cadência %s tiros/s" % UiKit.decimal(1.0 / maxf(float(def.get("fire_interval_s", 1.0)), 0.05), 1))
-			parts.append("Pente %d (+%d)" % [int(def.get("mag_size", 0)), int(def.get("reserve_ammo", 0))])
+			var capacity: int = int(def["mag_size"])
+			parts.append("Munição %d (+%d)" % [capacity, int(def["reserve_ammo"])])
+			var duration: float = float(def["reload_s"])
+			if def["reload_mode"] == "single":
+				var unit: String = "cartucho" if id == Ids.W_SHOTGUN_12 else "bala"
+				parts.append("Recarga de %s s por %s" % [UiKit.decimal(duration / capacity, 2), unit])
+			else:
+				parts.append("Troca de carregador em %s s" % UiKit.decimal(duration, 1))
 			if bool(def.get("scoped", false)):
 				parts.append("Luneta %sx a %sx" % [UiKit.decimal(float(def.get("ads_zoom_min", 1.0)), 0), UiKit.decimal(float(def.get("ads_zoom_max", 1.0)), 0)])
 			return "  |  ".join(parts)

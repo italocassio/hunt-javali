@@ -9,6 +9,7 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 wear_color : source_color = vec3(0.50, 0.50, 0.50);
 uniform float wear_amount : hint_range(0.0, 2.0) = 1.25;
 uniform float smudge : hint_range(0.0, 1.0) = 0.5;
+uniform float satin = 0.0;
 uniform float tick_count = 24.0;
 
 varying vec3 op;
@@ -61,7 +62,11 @@ void fragment() {
 	}
 
 	ALBEDO = base * mix(1.0, ao, 0.5);
-	METALLIC = metal;
+	METALLIC = metal * (1.0 - satin);
+	if (OUTPUT_IS_SRGB) {
+		float rim = pow(1.0 - max(0.0, dot(normalize(NORMAL), normalize(VIEW))), 3.0);
+		EMISSION = satin * metal * (COLOR.rgb * 0.52 + vec3(0.10, 0.13, 0.16) * rim);
+	}
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	// rubber and matte paint: almost no sheen
 	SPECULAR = mix(0.5 * mix(1.0, 0.40, smoothstep(0.55, 0.88, rough)), 0.5, metal);

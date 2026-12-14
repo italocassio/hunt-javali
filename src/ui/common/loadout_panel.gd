@@ -19,6 +19,8 @@ var _item_checks: Dictionary = {}   # StringName -> CheckButton
 var _item_hint: Label = null
 var _items_header: Label = null
 var _dog_locked_text: String = ""
+var _weapons_header: Label
+var _weapon_rows: Array[HBoxContainer] = []
 var _weapons_locked_label: Label = null
 
 
@@ -38,11 +40,13 @@ func _build_weapons() -> void:
 	var wbox: VBoxContainer = VBoxContainer.new()
 	wbox.add_theme_constant_override("separation", 6)
 	weapons_card.add_child(wbox)
-	wbox.add_child(UiKit.label("Armas (toque para trocar)", "HeaderLabel"))
+	_weapons_header = UiKit.label("Armas (toque para trocar)", "HeaderLabel")
+	wbox.add_child(_weapons_header)
 	for slot: int in 2:
 		var slot_row: HBoxContainer = HBoxContainer.new()
 		slot_row.add_theme_constant_override("separation", 10)
 		wbox.add_child(slot_row)
+		_weapon_rows.append(slot_row)
 		var art: TextureRect = TextureRect.new()
 		art.custom_minimum_size = Vector2(WEAPON_ART_WIDTH, WEAPON_ART_WIDTH * 0.5)
 		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -74,11 +78,14 @@ func _build_weapons() -> void:
 
 
 ## Locks both weapon slots and shows `text` in %WeaponsLockedLabel. "" unlocks (default state).
-## Call after setup(). Preparation never calls it.
+## In Horde the entire arsenal replaces the two contract slots.
 func set_weapons_locked(text: String) -> void:
 	if _weapons_locked_label == null:
 		return
 	var locked: bool = text != ""
+	_weapons_header.text = "Armas" if locked else "Armas (toque para trocar)"
+	for row: HBoxContainer in _weapon_rows:
+		row.visible = not locked
 	for b: Button in _slot_buttons:
 		b.disabled = locked
 	_weapons_locked_label.text = text

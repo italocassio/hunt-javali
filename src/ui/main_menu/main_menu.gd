@@ -1,7 +1,6 @@
 extends Control
 ## Main menu, poster style: action column bottom left (over the hunter's body), logo in the sky, wallet and
 ## icon buttons in a top bar on the right, career card bottom center (clear of the big boar at bottom right).
-## Presentation only: navigation, data and node names are the same as before.
 
 const SCREEN_MARGIN: float = 32.0
 const BOTTOM_MARGIN: float = 24.0
@@ -16,8 +15,8 @@ const BADGE_RIGHT_INSET: float = 14.0
 const LEFT_GRADIENT_EXTENT: float = 0.42
 const LEFT_GRADIENT_ALPHA: float = 0.5
 const BOTTOM_GRADIENT_EXTENT: float = 0.12
-const LOGO_CENTER_X: float = 0.61
-const LOGO_TOP: float = 88.0
+const LOGO_CENTER_X: float = 0.69
+const LOGO_TOP: float = 106.0
 const FALLBACK_LOGO_WIDTH: float = 600.0
 const ICON_BUTTON_PX: float = 64.0
 const SEPARATOR_HEIGHT: float = 36.0
@@ -108,6 +107,9 @@ func _build_button_column() -> Button:
 
 	var play: Button = _menu_button("JOGAR", "play", "PlayButton", "MenuPrimaryButton", PLAY_HEIGHT, PLAY_WIDTH, column)
 	play.pressed.connect(func() -> void: Router.goto(ScenePaths.MAP_SELECT))
+	var horde: Button = _menu_button("HORDA SOLO", "barn", "SoloHordeButton", "MenuListButton", ACTION_HEIGHT, COLUMN_WIDTH, column)
+	horde.disabled = Data.get_horde_level_count() == 0
+	horde.pressed.connect(func() -> void: Router.prepare_solo_horde())
 	var shop: Button = _menu_button("LOJA", "shop", "ShopButton", "MenuListButton", ACTION_HEIGHT, COLUMN_WIDTH, column)
 	shop.pressed.connect(func() -> void: Router.goto(ScenePaths.SHOP))
 	var friends: Button = _menu_button("JOGAR COM AMIGOS", "friends", "FriendsButton", "MenuListButton", ACTION_HEIGHT, COLUMN_WIDTH, column)

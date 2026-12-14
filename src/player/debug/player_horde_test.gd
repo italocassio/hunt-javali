@@ -1,6 +1,6 @@
 extends Node
 ## Package A sandbox for the horde loadout (docs/horda.md section 7): every weapon of data/weapons.json in file
-## order, weapon_3..5 and weapon_swap, infinite reserve; and the contract loadout untouched.
+## order, weapon_3..6 and weapon_swap, infinite reserve; and the contract loadout untouched.
 ## Usage: tools/godot.sh --headless --fixed-fps 60 --path . res://src/player/debug/player_horde_test.tscn
 ## Not part of the game.
 
@@ -84,7 +84,7 @@ func _test_horde() -> void:
 		cycle_ok = cycle_ok and visited[i] == i + 1
 	_check("horde_swap_cycle", cycle_ok, str(visited))
 
-	# Number keys 3..5 pick slots 2..4.
+	# Number keys 3..6 pick slots 2..5.
 	await _tap(&"weapon_3")
 	_check("horde_weapon_3", player.get_current_weapon_id() == Ids.W_RIFLE_308, str(player.get_current_weapon_id()))
 	await _tap(&"weapon_4")
@@ -92,6 +92,9 @@ func _test_horde() -> void:
 		str(player.get_current_weapon_id()))
 	await _tap(&"weapon_5")
 	_check("horde_weapon_5", player.get_weapon_slot() == 4 and player.get_current_weapon_id() == expected[4],
+		str(player.get_current_weapon_id()))
+	await _tap(&"weapon_6")
+	_check("horde_weapon_6", player.get_weapon_slot() == 5 and player.get_current_weapon_id() == expected[5],
 		str(player.get_current_weapon_id()))
 	await _tap(&"weapon_1")
 	_check("horde_weapon_1", player.get_weapon_slot() == 0)
@@ -133,10 +136,10 @@ func _test_contract() -> void:
 	_check("contract_initial_reserve", reserve_before == int(round(float(weapon.def["reserve_ammo"]) * player.get_items().reserve_mult)),
 		str(reserve_before))
 
-	# weapon_3..5 do nothing without those slots.
-	for action: StringName in [&"weapon_3", &"weapon_4", &"weapon_5"]:
+	# weapon_3..6 do nothing without those slots.
+	for action: StringName in [&"weapon_3", &"weapon_4", &"weapon_5", &"weapon_6"]:
 		await _tap(action)
-	_check("contract_weapon_3_5_noop", player.get_weapon_slot() == 0 and player.get_current_weapon_id() == Ids.W_CARBINE_22)
+	_check("contract_weapon_3_6_noop", player.get_weapon_slot() == 0 and player.get_current_weapon_id() == Ids.W_CARBINE_22)
 	await _tap(&"weapon_2")
 	_check("contract_weapon_2_still_works", player.get_weapon_slot() == 1)
 	await _tap(&"weapon_1")

@@ -303,6 +303,18 @@ func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest:
 	return r
 
 
+## Use the same equipped dog, items and upgrades as a contract, on the level's own map.
+func build_solo_horde_request(level: int) -> HuntRequest:
+	var config: Dictionary = Data.get_horde_level(level)
+	var map_id: StringName = StringName(str(config.get("map_id", "")))
+	if config.is_empty() or not is_map_unlocked(map_id) or not bool(Data.get_map(map_id).get("available", false)):
+		return null
+	var request: HuntRequest = build_hunt_request(map_id, 0)
+	request.mode = Ids.MODE_HORDE
+	request.horde_level = level
+	return request
+
+
 func kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool, map_id: StringName, contract_index: int) -> int:
 	if not Data.get_boar_type_ids().has(type_id):
 		return 0

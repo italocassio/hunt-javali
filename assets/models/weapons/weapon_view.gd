@@ -58,6 +58,9 @@ var _cycle_t: float = -1.0
 var _cycle_d: float = 0.0
 var _reload_t: float = -1.0
 var _reload_d: float = 0.0
+var _reload_steps: int = 0
+var _magazine_index := 0
+var _magazines: Array[Mesh] = []
 var _draw_t: float = -1.0
 var _draw_d: float = 0.0
 var _time: float = 0.0
@@ -151,6 +154,10 @@ func setup(id: StringName) -> void:
 	if not _cache.has(key):
 		_cache[key] = _build_model(id)
 	var model: Dictionary = _cache[key]
+	_magazine_index = 0
+	_magazines.clear()
+	if model.has("spare"):
+		_magazines.assign([model["mover"], model["spare"]])
 	_body.mesh = model["body"]
 	_mover.mesh = model["mover"]
 	_rarm.mesh = model["rarm"]
@@ -224,14 +231,14 @@ func _build_rifle_308_hd() -> Dictionary:
 	})
 
 
-## Carbine .22 (bolt, open sights). Mover = bolt.
+## Carbine .22. Mover is the detachable magazine, in the same space as Body.
 func _build_carbine_22_hd() -> Dictionary:
 	var hd: Dictionary = CarbineHD.get_model()
 	var o: Vector3 = CarbineHD.HIP_ORIGIN
 	return _with_arms(&"carbine_22", {
-		"body": hd["body"], "mover": hd["mover"],
+		"body": hd["body"], "mover": hd["mover"], "spare": hd["spare"],
 		"muzzle": o + Vector3(0.0, 0.0, -CarbineHD.MUZZLE_S), "ads": o + Vector3(0.0, CarbineHD.SIGHT_Y, -CarbineHD.SIGHT_S),
-		"kind": &"bolt", "kick": 0.04, "flash_size": 0.003,
+		"kind": &"box", "kick": 0.04, "flash_size": 0.003,
 		"origin": o, "rot_sign": -1.0,
 		"pivot": CarbineHD.HIP_PIVOT, "yaw": CarbineHD.HIP_YAW, "k": CarbineHD.VIEW_DEPTH,
 	})
@@ -291,9 +298,17 @@ func play_cycle(duration_s: float) -> void:
 	_cycle_t = 0.0
 
 
-func play_reload(duration_s: float) -> void:
-	_reload_d = maxf(duration_s, 0.1)
+func play_reload(duration_s: float, steps: int = 0) -> void:
+	_cycle_t = -1.0
+	_reload_d = maxf(duration_s, 0.001)
+	_reload_steps = maxi(steps, 0)
 	_reload_t = 0.0
+
+
+func stop_reload() -> void:
+	_reload_t = -1.0
+	if is_instance_valid(_gun):
+		_apply_pose(0.0)
 
 
 func play_draw(duration_s: float) -> void:
@@ -315,6 +330,8 @@ func _process(delta: float) -> void:
 	if _reload_t >= 0.0:
 		_reload_t += delta
 		if _reload_t >= _reload_d:
+			if _kind == &"box":
+				_magazine_index = 1 - _magazine_index
 			_reload_t = -1.0
 	if _draw_t >= 0.0:
 		_draw_t += delta
@@ -359,10 +376,15 @@ func _apply_pose(_delta: float) -> void:
 		var t: float = _reload_t / _reload_d
 		reload_n = t
 		var bell: float = smoothstep(0.0, 0.18, t) * (1.0 - smoothstep(0.82, 1.0, t))
-		rot.z += RELOAD_ROLL * bell
-		rot.x += RELOAD_PITCH * bell * k
-		rot.y += RELOAD_YAW * bell * k
-		pos += RELOAD_DROP * bell
+		if _kind == &"box":
+			# Present the left flank over the centre of the frame, clear of the HUD.
+			rot += Vector3(0.13 * k, 0.50 * k, -0.39) * bell
+			pos += Vector3(-0.065, 0.045, 0.018) * bell
+		else:
+			rot.z += RELOAD_ROLL * bell
+			rot.x += RELOAD_PITCH * bell * k
+			rot.y += RELOAD_YAW * bell * k
+			pos += RELOAD_DROP * bell
 		if _kind == &"pump":
 			m_off.z = 0.0
 		elif _kind == &"bolt":
@@ -392,23 +414,62 @@ func _apply_pose(_delta: float) -> void:
 	_pose_arms(cycle_n, reload_n, m_off.z)
 
 
-## RightArm / LeftArm for the current state (Gun space): bolt guns work the bolt knob with the right fist and swap
-## the magazine with the left hand, the pump rides the fore-end and feeds the loading port, the semi swaps the
-## magazine only.
+## RightArm / LeftArm in Gun space. Unit reloads share one pulse per feed;
+## a zero-step reload uses the single magazine-swap gesture.
 func _pose_arms(cycle_n: float, reload_n: float, mover_z: float) -> void:
 	if _arms.is_empty():
+		return
+	if _kind == &"box":
+		_pose_carbine(reload_n)
 		return
 	var xf: Array[Transform3D]
 	match _kind:
 		&"bolt":
 			var knob_now: Vector3 = _mover.transform * (_arms["knob_gun"] as Vector3)
-			xf = ArmsHD.bolt_pose(_arms, cycle_n, reload_n, knob_now)
+			xf = ArmsHD.bolt_pose(_arms, cycle_n, reload_n, knob_now, _reload_steps)
 		&"pump":
-			xf = ArmsHD.pump_pose(_arms, mover_z, reload_n)
+			xf = ArmsHD.pump_pose(_arms, mover_z, reload_n, _reload_steps)
 		_:
-			xf = [Transform3D.IDENTITY, ArmsHD.mag_reach(_arms, reload_n)]
+			xf = [Transform3D.IDENTITY, ArmsHD.feed_reach(_arms, reload_n, _reload_steps) if _reload_steps > 0 else ArmsHD.mag_reach(_arms, reload_n)]
 	_rarm.transform = xf[0]
 	_larm.transform = xf[1]
+	# Show a token on the outward portion of each individual feed gesture.
+	var phase: float = fposmod(reload_n * float(_reload_steps), 1.0)
+	var feed_visible: bool = reload_n >= 0.0 and _reload_steps > 0 and phase > 0.12 and phase < 0.72
+	var wanted: Mesh = _arms["left_feed"] if feed_visible else _arms["left"]
+	if _larm.mesh != wanted:
+		_larm.mesh = wanted
+
+
+## Exchange the two cached props below the frame. One transform carries both
+## the glove and the prop so their contact stays fixed along either arc.
+func _pose_carbine(t: float) -> void:
+	var index := 1 - _magazine_index if t >= 0.5 else _magazine_index
+	if _mover.mesh != _magazines[index]:
+		_mover.mesh = _magazines[index]
+	_rarm.transform = Transform3D.IDENTITY
+	if t < 0.0:
+		if _larm.get_blend_shape_value(0) != 0.0:
+			_larm.set_blend_shape_value(0, 0.0)
+		_larm.transform = Transform3D.IDENTITY
+		return
+	var grasp := smoothstep(0.04, 0.23, t) * (1.0 - smoothstep(0.78, 0.96, t))
+	_larm.set_blend_shape_value(0, grasp)
+	var away := smoothstep(0.24, 0.49, t) * (1.0 - smoothstep(0.51, 0.76, t))
+	var change := smoothstep(0.46, 0.54, t)
+	away *= away
+	var arc := sin(PI * away)
+	var mag: Vector3 = _arms["mag"]
+	var hand: Vector3 = _arms["left_hand"]
+	var lift := Vector3(0.0, 0.005, 0.0) * sin(PI * smoothstep(0.75, 0.80, t))
+	var offset := Vector3(0.035, -0.295, 0.036) * away + lift
+	offset += Vector3(lerpf(-0.032, -0.077, change), 0.0, 0.035) * arc
+	var tilt := Basis.from_euler(Vector3(0.24, -0.34, lerpf(-0.26, 0.20, change)) * away)
+	var carry := Transform3D(tilt, mag + offset - tilt * mag)
+	_mover.transform = carry * Transform3D(Basis.IDENTITY, _origin)
+	var target := hand.lerp(mag + Vector3(0.0, 0.002, -0.006), grasp)
+	target += Vector3(-0.024, -0.052, 0.0) * sin(PI * grasp)
+	_larm.transform = carry * ArmsHD.reach(_arms["left_elbow"], hand, target, 1.0)
 
 
 ## 0 -> 1 -> 0 with a quick rack and a slightly slower return.

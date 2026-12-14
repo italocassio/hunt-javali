@@ -40,9 +40,9 @@ func test_all_actions_registered() -> void:
 	ok(InputMap.action_get_events("pause").size() >= 2, "pause: Esc e P")
 
 
-func test_weapon_slot_keys_1_to_5() -> void:
+func test_weapon_slot_keys_1_to_6() -> void:
 	## docs/horda.md D9: the keys 3, 4 and 5 pick weapons 3-5 (horde); in the contract the slot does not exist.
-	var want: Dictionary = {"weapon_1": KEY_1, "weapon_2": KEY_2, "weapon_3": KEY_3, "weapon_4": KEY_4, "weapon_5": KEY_5}
+	var want: Dictionary = {"weapon_1": KEY_1, "weapon_2": KEY_2, "weapon_3": KEY_3, "weapon_4": KEY_4, "weapon_5": KEY_5, "weapon_6": KEY_6}
 	for action_name: String in want:
 		ok(InputMap.has_action(action_name), "acao %s registrada" % action_name)
 		ok(InputSetup.ACTIONS.has(action_name), "%s em InputSetup.ACTIONS" % action_name)
@@ -61,10 +61,11 @@ func test_weapon_slot_keys_1_to_5() -> void:
 	eq(acts[i2 + 1], "weapon_3", "weapon_3 depois de weapon_2")
 	eq(acts[i2 + 2], "weapon_4", "weapon_4 depois de weapon_3")
 	eq(acts[i2 + 3], "weapon_5", "weapon_5 depois de weapon_4")
-	eq(acts[i2 + 4], "weapon_swap", "weapon_swap logo depois")
+	eq(acts[i2 + 4], "weapon_6", "weapon_6 depois de weapon_5")
+	eq(acts[i2 + 5], "weapon_swap", "weapon_swap logo depois")
 	# a key press drives the action
 	_begin_input_test("off")
-	for action_name: String in ["weapon_3", "weapon_4", "weapon_5"]:
+	for action_name: String in ["weapon_3", "weapon_4", "weapon_5", "weapon_6"]:
 		var ev: InputEventKey = InputEventKey.new()
 		ev.physical_keycode = want[action_name] as Key
 		ev.pressed = true
@@ -77,7 +78,7 @@ func test_weapon_slot_keys_1_to_5() -> void:
 		await frames(2)
 		ok(not Input.is_action_pressed(action_name), "soltar a tecla solta %s" % action_name)
 	_end_input_test()
-	for action_name: String in ["weapon_3", "weapon_4", "weapon_5"]:
+	for action_name: String in ["weapon_3", "weapon_4", "weapon_5", "weapon_6"]:
 		ok(not Input.is_action_pressed(action_name), "%s solta apos release_all_actions" % action_name)
 
 
@@ -241,7 +242,7 @@ func test_equippable_knife_created_no_new_action() -> void:
 		if action_name.contains("knife") or action_name.contains("melee") or action_name.contains("swing") or action_name.contains("equip") or action_name.contains("stab"):
 			knife_like.append(action_name)
 	eq(knife_like, ["knife"] as Array[String], "so existe a acao knife (nada de equip/swing/melee)")
-	for action_name: String in ["fire", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "weapon_5", "weapon_swap"]:
+	for action_name: String in ["fire", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "weapon_5", "weapon_6", "weapon_swap"]:
 		ok(InputSetup.ACTIONS.has(action_name), "%s continua em ACTIONS (o golpe e a troca usam as acoes de sempre)" % action_name)
 		ok(InputMap.has_action(action_name), "%s registrada no InputMap" % action_name)
 	# `fire` keeps the left mouse button (it is driven by InputSetup._input, not by an InputMap event): the knife is

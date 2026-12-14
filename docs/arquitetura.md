@@ -7,7 +7,7 @@ legenda de teclas, nomes nos botões de toque; §4, §6.8, §8.4, §9.1, §14; 1
 graus e colaterais, marcadores comuns à bússola e ao minimapa, minimapa com imagem do mapa gerada na CPU, Preparação
 sem teclas de atalho; §2, §6.8, §6.9, §6.10, §8.1, §8.4, §9.1, §11, §12, §13.1, §14, Apêndice A; 1.4 (implementado
 em 0.8.3): divergências aceitas pelo coordenador registradas em §6.8, §6.10, §8.4, §11, §12, §13.1 e §14; 1.5 = fase 6,
-jogo 0.8.4: painel da arma com retrato, munição grande e fileira de armas 1–5 (`WeaponPanel`), vida em barra larga
+jogo 0.8.4: painel da arma com retrato, munição grande e fileira de armas 1–6 (`WeaponPanel`), vida em barra larga
 embaixo no centro (`HealthStrip`), barra de itens sobe 26 px, FPS sozinho no canto superior esquerdo, painel da arma
 na coluna da esquerda no toque; §2, §4, §6.8, §7.9, §8.4, §12, §13.1, §14; 1.5 (implementado para 0.8.4):
 divergências aceitas pelo coordenador registradas em §6.8, §8.4, §12 e §14, e as folgas do toque refeitas no canvas
@@ -86,14 +86,13 @@ WebRTC não fechar (NAT de 4G), o par usa o servidor de salas (Cloudflare Worker
 gratuito) como ponte. O solo não muda: sem sala ativa nenhum código de rede executa. Detalhe em
 `docs/multiplayer.md`.
 
-**Horda Javali (0.5.0):** segundo modo, escolhido pelo anfitrião na sala (1 a 4 jogadores; não existe no menu
-solo). Mato Grosso; os caçadores defendem o **celeiro** e o seu estoque de milho (100% → 0%, que ocupa o
-lugar da saúde da lavoura em todo o caminho de dados) contra ondas de javalis definidas em `data/horde.json`,
-a última com cachaço alfa. Os javalis correm direto ao celeiro e não fogem; fêmeas, machos e alfa investem
-pelas regras de hoje. Vitória: todas as ondas abatidas. Derrota: estoque em 0 ou todos os caçadores caídos.
-Todas as armas, reserva de munição infinita, prêmio de abate reduzido, bônus de defesa na vitória, nunca conta
-para a progressão. `HuntRequest.mode` (`&"contract"` | `&"horde"`) liga o modo; com `&"contract"` nenhum código
-de horda executa. Contrato completo: `docs/horda.md`.
+**Horda Javali** tem duas entradas. **Horda solo** abre a preparação offline para um jogador.
+Em **Jogar com amigos**, o anfitrião escolhe o modo na sala de 1 a 4 jogadores.
+Em Mato Grosso, o objetivo é defender o estoque de milho do celeiro até vencer todas as ondas.
+A partida termina em derrota se o estoque zerar ou se todos os caçadores caírem.
+O nível 1 oferece 8 ondas e munição infinita. O nível 2 tem 10 ondas, caixas de reabastecimento,
+munição limitada e um chefão. Os dois usam `data/horde.json` e `HuntRequest.mode == &"horde"`.
+Abates e bônus de defesa rendem dinheiro sem avançar contratos. Veja [Horda Javali](horda.md).
 
 ---
 
@@ -346,7 +345,7 @@ Registradas por **`InputSetup`** (`res://src/input/input_setup.gd`, Pacote A) em
 | `crouch` | Ctrl (esq.), C | — | botão Agachar (alterna) |
 | `weapon_1` | 1 | — | — |
 | `weapon_2` | 2 | — | — |
-| `weapon_3`, `weapon_4`, `weapon_5` (0.5.0) | 3, 4, 5 | — | — (slot inexistente = nada; na horda há 5 armas, `docs/horda.md` §7) |
+| `weapon_3`, `weapon_4`, `weapon_5`, `weapon_6` | 3, 4, 5, 6 | — | — (apenas vagas disponíveis, até 6 na Horda, `docs/horda.md` §7) |
 | `weapon_swap` | — | — | botão Trocar arma (cicla todas as armas carregadas) |
 | `dog_command` | E | — | botão Cão (só existe com cão na caçada, §8.4) |
 | `use_medkit` | Q | — | botão do kit (só se equipado) |
@@ -378,8 +377,8 @@ Apertar a tecla de um item que não veio na caçada mostra "Você não trouxe es
 caçadas, no toque, com `?hints=0` ou com a árvore pausada, H não faz nada. Nenhuma outra tecla mudou.
 
 **Fileira de armas (1.5, jogo 0.8.4).** Nenhuma ação nova. O `WeaponPanel` (§8.4) mostra, em cada arma carregada de
-índice `i` (0 = primeira), o rótulo `InputSetup.get_key_label(StringName("weapon_%d" % (i + 1)))` ("1"…"5"), só no
-teclado/mouse. É só vista: quem troca de arma continua sendo o `Player` (`weapon_1`…`weapon_5`, `weapon_swap`); a
+índice `i` (0 = primeira), o rótulo `InputSetup.get_key_label(StringName("weapon_%d" % (i + 1)))` ("1"…"6"), só no
+teclado/mouse. É só vista: quem troca de arma continua sendo o `Player` (`weapon_1`…`weapon_6`, `weapon_swap`); a
 fileira não é tocável no toque (o botão Trocar já existe).
 
 **Mouse injetado.** Com `emulate_mouse_from_touch=true`, todo toque gera um clique de mouse falso
@@ -399,7 +398,7 @@ emulação.
 API de `InputSetup` (sem `class_name`):
 ```gdscript
 const ACTIONS: PackedStringArray = ["move_forward","move_back","move_left","move_right","fire","aim",
-	"zoom_in","zoom_out","reload","sprint","crouch","weapon_1","weapon_2","weapon_3","weapon_4","weapon_5",
+	"zoom_in","zoom_out","reload","sprint","crouch","weapon_1","weapon_2","weapon_3","weapon_4","weapon_5","weapon_6",
 	"weapon_swap","dog_command","use_medkit","use_corn_bait","use_scout_drone","use_binoculars",
 	"spectate_next","pause","help"]
 ## Usable item id -> its action. The insertion order is THE order of the item slots (quickbar, touch row).
@@ -574,7 +573,8 @@ func is_contract_unlocked(map_id: StringName, index: int) -> bool
 func is_contract_completed(map_id: StringName, index: int) -> bool
 func get_stats() -> Dictionary                            # cópia do bloco "stats" do save
 # ponte com a caçada
-func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest   # stub: HuntRequest.make_debug(map_id, contract_index)
+func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest
+func build_solo_horde_request(level: int) -> HuntRequest
 func kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool, map_id: StringName, contract_index: int) -> int   # stub 0
 func contract_bonus(map_id: StringName, contract_index: int, crop_health_pct: float) -> int                                                       # stub 0
 func horde_kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool) -> int   # stub 0; docs/horda.md §10.1
@@ -612,6 +612,7 @@ API e ids em §7.8. Stub: tudo no-op, `has_sound()` → `false`.
 ```gdscript
 var selected_map_id: StringName = &"mato_grosso"
 var selected_contract_index: int = 0
+var solo_horde_level: int = 0  # 0 para contratos, 1 ou mais para Horda solo
 var last_result: HuntResult = null
 
 func goto(scene_path: String) -> void                 # despausa a árvore, release_all_actions, música (Sfx.play_music se a cena está em game.music.scenes, senão Sfx.stop_music com game.music.fade_out_s), change_scene_to_file deferred
@@ -619,6 +620,7 @@ func get_current_scene_path() -> String
 func scene_has_music(scene_path: String) -> bool      # true se game.json "music.scenes" lista a cena
 func set_pending_request(request: HuntRequest) -> void
 func get_pending_request() -> HuntRequest             # null se não houver; NÃO consome
+func prepare_solo_horde(level: int = 1) -> void
 func start_hunt(request: HuntRequest) -> void         # set_pending_request + goto(ScenePaths.HUNT)
 func finish_hunt(result: HuntResult) -> void          # last_result = result; Profile.apply_hunt_result(result); goto(ScenePaths.RESULT)
 ```
@@ -935,7 +937,7 @@ foi usado.
 | `play_point() -> void` | pose de amarração (aponta), loop até `set_locomotion(>0)` |
 
 ### 7.3 Armas em primeira pessoa — `res://assets/models/weapons/<weapon_id>_view.tscn`
-Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho por
+Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338`, `dual_berettas` (caminho por
 `ScenePaths.weapon_view(id)`).
 - Raiz: `Node3D` estendendo `WeaponViewBase` (script compartilhado `res://assets/models/weapons/weapon_view.gd`
   é permitido; `setup(weapon_id)` escolhe o modelo).
@@ -949,10 +951,20 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho
   - `Muzzle` (`Marker3D`) na boca do cano, -Z para fora. Origem dos efeitos visuais; **o raio do tiro sai da câmera**, não do Muzzle.
   - `AdsAnchor` (`Marker3D`) no ponto da linha de mira (alça/massa ou centro da ocular). Na mira, o A move a
     raiz para `Vector3(-AdsAnchor.position.x, -AdsAnchor.position.y, 0.0)`.
-- Inclui braços (manga cáqui, mãos de pele). Comprimento: .22 ≈ 0,95 m; 12 ≈ 1,0 m; rifles ≈ 1,1 m; luneta
+- Inclui braços (manga cáqui, mãos com luvas). Comprimento: .22 ≈ 0,95 m; 12 ≈ 1,0 m; rifles ≈ 1,1 m; luneta
   visível no .308/.30-06/.338.
-- Orçamento: ≤ 12 000 triângulos com braços; ≤ 4 `MeshInstance3D`; ≤ 4 materiais; texturas procedurais
-  ≤ 1024 px; `cast_shadow = OFF`; sem luz no flash.
+- Em primeira pessoa, a 12, a .308 e a .30-06 usam de 16 001 a 24 000 triângulos cada, somando
+  `Gun/Body` e `Gun/Mover`. A .22 usa de 18 001 a 24 000 e a .338 usa até 10 000. Os dois braços com luvas têm
+  orçamento próprio de até 12 000 triângulos no total. A terceira pessoa usa malhas simplificadas.
+- A .22 usa duas malhas de pente em cache. Somente uma aparece em `Gun/Mover` por vez. Na recarga de
+  1,8 s, a luva fecha os dedos com o blend shape `Grasp` e acompanha a peça. A troca ocorre fora do quadro.
+  O cancelamento restaura a peça inicial. O `Weapon` continua responsável pelo saldo de até 10 tiros.
+- As Berettas duplas ocupam uma vaga. Cada mão usa uma instância da mesma malha de 19 484 triângulos.
+  Cada disparo aceito alterna o lado do clarão e do recuo. A opção de mão esquerda espelha o conjunto.
+  A recarga de 2,4 s repõe as duas juntas, até o limite combinado de 20 tiros. A reserva inicial é de
+  80 no contrato. Na Horda, a dupla ocupa a sexta posição e segue a regra de reserva do nível.
+- A cena completa mantém até 4 `MeshInstance3D` e 4 materiais, com texturas procedurais de até 1024 px,
+  `cast_shadow = OFF` e sem luz no flash.
 - API:
 
 | Método | Contrato |
@@ -960,12 +972,17 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho
 | `setup(weapon_id: StringName) -> void` | monta o modelo |
 | `play_fire() -> void` | coice (anima filhos) + clarão emissivo no Muzzle por 0,06 s |
 | `play_cycle(duration_s: float) -> void` | ferrolho/bomba/no-op (.22 e .30-06), cabe em `duration_s` |
-| `play_reload(duration_s: float) -> void` | recarga completa em `duration_s` |
+| `play_reload(duration_s: float, steps: int = 0) -> void` | duração da recarga atual e número de inserções. Zero indica uma troca de carregador |
+| `stop_reload() -> void` | encerra o gesto quando a recarga é interrompida |
 | `play_draw(duration_s: float) -> void` | sacar a arma |
 | `get_muzzle() -> Node3D` / `get_ads_anchor() -> Node3D` | já implementados na base |
 
 Quando a arma tem `scoped = true` e a mira está ≥ 95% ativa, o A **esconde** a visão e o HUD mostra a
 sobreposição de luneta (§7.9).
+
+A opção **Arma na mão esquerda** (`left_handed`, desligada por padrão) espelha o `WeaponHolder`
+local e seus filhos, incluindo a faca e os gestos de itens. A escolha fica no perfil e pode ser alterada
+durante a pausa. Câmera, mira, comandos, HUD e estado de rede mantêm a mesma orientação.
 
 ### 7.4 Props — `res://assets/models/props/<prop_id>.tscn`
 Raiz `Node3D`, sem script obrigatório, sem física. O Pacote B cria a colisão a partir do `PropSpawn`
@@ -1054,16 +1071,21 @@ Shader de vento (vértice) permitido em grama, arbusto, lavoura e copas. Fallbac
 - Fallback: `MapEnvironmentBase.create_fallback()`.
 
 ### 7.8 Biblioteca de sons — autoload `Sfx` (`res://assets/audio/sfx_library.gd`)
-Toca os MP3 gravados em `res://assets/audio/sfx/<id>.mp3` (um por id; gerados com ElevenLabs a partir de
-`assets/audio/sfx_prompts.json`; carregados no `_ready()`, 83–134 ms em desktop, ~2,9 MB). Para cada id sem
+Carrega os MP3 de `res://assets/audio/sfx/<id>.mp3` em `_ready()`. O catálogo
+`assets/audio/sfx_prompts.json` registra as referências de geração. A sirene da Horda usa síntese original.
+Os seis disparos e os dois efeitos de ciclo combinam gravações do projeto com camadas sintetizadas
+e mixadas antes da importação. Para cada id sem
 arquivo, cai na síntese procedural (`AudioStreamWAV` 22050 Hz, mono, 16 bits; só roda se faltar arquivo;
-≤ 400 ms de CPU em desktop). Todo id do `Sfx` tem MP3 gravado (63 ids, desde a 0.9.15), então a síntese nunca roda em jogo e existe só como rede de segurança. Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
+≤ 400 ms de CPU em desktop). Todo id do `Sfx` tem MP3 gravado, então a síntese nunca roda em jogo e existe só como rede de segurança. Os ids com loop (`amb_cerrado_loop`, `amb_wind_loop`, `amb_pantanal_loop`, `wasp_swarm`) tocam com
 `AudioStreamMP3.loop = true`. Exceção explícita à regra de arte 100% procedural: estes MP3 são os únicos
 binários de áudio permitidos (`check_scripts` os isenta). Os barramentos `SFX`, `Ambience`, `UI` (filhos de `Master`) são declarados em
 `res://default_bus_layout.tres`: na Web (modo "sample"), barramento criado em código com `AudioServer.add_bus`
 não chega ao `Master` e o som some. O `Sfx` só os cria em código se faltarem (rede de segurança).
 **Sem efeitos de barramento** (na Web o modo "sample" os ignora). Pool: 12 `AudioStreamPlayer3D`
 (`unit_size = 8`, `max_distance = 250`) + 6 `AudioStreamPlayer`; ao esgotar, rouba o mais antigo.
+Os avisos de início e fim de onda usam um `AudioStreamPlayer` separado no barramento `SFX`.
+O início tem ajuste de −2,5 dB para tocar junto com os disparos. O fim da partida interrompe o aviso.
+Disparos locais com tom padrão variam até 2% em sequência, sem consumir números aleatórios do jogo.
 ```gdscript
 func has_sound(id: StringName) -> bool
 func play(id: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void               # 2D
@@ -1095,7 +1117,7 @@ Ids (quem toca entre parênteses):
 
 | Grupo | Ids |
 |---|---|
-| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `dry_fire`, `reload_start`, `reload_end`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
+| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `shot_dual`, `dry_fire`, `reload_start`, `reload_end`, `reload_round`, `reload_shell`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
 | Impactos (A) | `impact_dirt`, `impact_wood`, `impact_flesh` |
 | Jogador (A) | `step_grass`, `step_dirt`, `player_hurt`, `player_heal`, `player_death`, `heartbeat`, `binocular_in`; 1.8 (jogo 0.9.10): `bandage_wrap`, `drink_gulp`, `bait_throw` (gestos de item, §7.13) |
 | HUD (A) | `hit_marker`, `kill_confirm`, `crop_alarm`, `drone_buzz` |
@@ -1612,7 +1634,7 @@ nos botões de toque. Só vistas: o `Hud` as cria em `_ready`, decide quando apa
 - **Legenda** (`Hud/Root/TopRight/LegendPanel`, na coluna do minimapa, abaixo do cartão do cão; só teclado/mouse).
   Começa **aberta**: grade de 2 pares tecla/texto por linha (fonte 16 px; a coluna da direita fica a 1280×720 entre
   y 354 e 497 com cão, acima do painel da arma). Linhas, em ordem: "WASD Mover", "Mouse Atirar / Mirar", "R
-  Recarregar", "Shift Correr", "Ctrl Agachar", "1–5 Armas", uma por item usável da caçada (tecla da ação de
+  Recarregar", "Shift Correr", "Ctrl Agachar", "1–6 Armas", uma por item usável da caçada (tecla da ação de
   `ITEM_ACTIONS`, texto = `short_name`: "Q Kit", "G Ceva", "V Drone", "B Binóculo"), "E Mandar o cão" (só com
   cão) e "H Recolher". **H** (`help`) recolhe a legenda para a aba "H: Ajuda" e reabre. Todo rótulo de tecla vem de
   `InputSetup.get_key_label`; só o rótulo "Mouse" é texto fixo (o mouse não tem ação de teclado). A legenda não tem
@@ -1820,7 +1842,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
 | `RELOAD_BAR_H_PX` | `6.0` | `ReloadBar`: largura do conteúdo, variação `CropBar`, `modulate` `COLOR_AMBER`; visível só recarregando, valor `progress × 100` |
 | `CHIP_SIZE_PX` | `Vector2(40, 28)` | cada `Row/Chip_<n>` |
 | `CHIP_ART_SIZE_PX` | `Vector2(36, 18)` | `Chip_<n>/Portrait`, em (2, 8) dentro do chip |
-| `CHIP_GAP_PX` | `6` | separação da `Row`; 5 chips = 224 px, cabe exato |
+| `CHIP_GAP_PX` | `6` | espaço entre ícones. Com seis armas, a largura de cada ícone passa de 40 para 32 px |
 | `CHIP_KEY_FONT_PX` | `12` | `Chip_<n>/Key` em (2, 0), fundo `COLOR_KEY_BG` como a letra da `Quickbar`; invisível no toque |
 | `CHIP_BORDER_PX` | `2.0` | borda do chip ativo em `COLOR_AMBER` |
 | `INACTIVE_ALPHA` | `0.5` | `modulate.a` dos chips não ativos (o ativo fica em 1,0) |
@@ -1831,7 +1853,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
   chips da esquerda para a direita na ordem 1…N). Altura aproximada do conteúdo: 75 px só com nome e linha principal,
   107 px com a fileira, 117 px com fileira e recarga.
 - **Fileira:** visível só com 2 armas ou mais (com uma arma não há o que escolher). Um chip por arma carregada, nunca
-  por slot vazio: na caçada normal até 2 (`loadout.weapon_slots`), na horda 5. Fundo arredondado (raio 4)
+  por slot vazio: na caçada normal até 2 (`loadout.weapon_slots`), na Horda 6. Fundo arredondado (raio 4)
   `COLOR_CHIP_BG`, retrato pequeno, tecla `InputSetup.get_key_label(StringName("weapon_%d" % n))` no teclado/mouse
   (§4); o ativo com borda âmbar e alfa 1,0, os outros com `INACTIVE_ALPHA`. Só informativa: `mouse_filter` ignorado em
   tudo, nos dois modos.
@@ -1841,7 +1863,7 @@ O mapa real é conferido pelo `src/world/debug/minimap_selftest.tscn` (B, headle
   textura serve ao retrato grande e ao chip. Todo `TextureRect` de retrato usa `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`,
   `EXPAND_IGNORE_SIZE` e `STRETCH_KEEP_ASPECT_CENTERED` (§7.9). Sem textura nenhuma o retrato fica vazio e o nome
   continua. Não usar `UiKit` (é de `src/ui/`, do game-systems; o HUD só depende de `ScenePaths`/`AssetLoader`).
-- **Nome:** `String(Data.get_weapon(id).get("name", String(id)))`, lido em `set_weapons`. Os 5 nomes de `weapons.json`
+- **Nome:** `String(Data.get_weapon(id).get("name", String(id)))`, lido em `set_weapons`. Os 6 nomes de `weapons.json`
   cabem em 224 px a 15 px salvo talvez "Rifle .30-06 semiautomático", que pode perder as últimas letras para a
   reticência (aceito).
 - **Por quadro:** `set_ammo`/`set_active` só tocam `text`/cor quando o valor muda; `set_reload` muda `visible`/`value`.
@@ -1913,7 +1935,7 @@ Resíduos aceitos (documentados para não virarem bug):
 `--horde`, `--items=…` com `leather_vest` para o colete, `--touch=on`, `--frames=600`). Aplicados depois do `setup`,
 nesta ordem (implementado em 0.8.4):
 - `--hp=<1-100>`: `player.debug_set_health(player.get_max_health() * N / 100.0)`.
-- `--slot=<1-5>`: `player.bot_select_weapon(n − 1)` (chip realçado e retrato da arma `n`).
+- `--slot=<1-6>`: `player.bot_select_weapon(n − 1)` (chip realçado e retrato da arma `n`).
 - `--mag=<n>`: `player.get_weapon().ammo_in_mag = n`, depois do `--slot`, então vale para a arma **na mão** (com
   `--slot=2 --mag=1` é o pente da espingarda; sem `--slot`, o da arma inicial); para ver o pente baixo em vermelho.
 
@@ -2416,7 +2438,9 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
 | `cycle_s` | float | s | animação de ferrolho/bomba (0 = semi) |
 | `cycle_sfx` | string | — | id Sfx do ciclo ou `""` |
 | `mag_size`, `reserve_ammo` | int | — | munição por caçada |
-| `reload_s` | float | s | recarga completa |
+| `reload_s` | float | s | tempo de recarga completa a partir do zero |
+| `reload_mode` | string | — | `magazine` para troca de carregador ou `single` para recarga por unidade |
+| `insert_sfx` | string | — | som por unidade confirmada, obrigatório no modo `single` |
 | `hip_spread_deg`, `ads_spread_deg`, `move_spread_add_deg` | float | graus | cone de dispersão (meio-ângulo) |
 | `ads_time_s` | float | s | entrar na mira |
 | `ads_zoom_min`, `ads_zoom_max` | float | x | zoom ajustável pela roda/slider; FOV = 2·atan(tan(base/2)/zoom) |
@@ -2425,6 +2449,15 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
 | `recoil_pitch_deg`, `recoil_recover_s` | float | graus, s | coice da câmera |
 | `noise_radius_m` | float | m | raio em que javalis ouvem o tiro |
 | `shot_sfx` | string | — | id Sfx |
+
+Na .22, o jogo transfere a munição de uma vez ao concluir a troca do carregador.
+Nos rifles e na 12, cada etapa dura `reload_s / mag_size` e transfere uma unidade.
+A recarga termina quando a arma enche ou a reserva acaba. A horda com reserva infinita
+mantém o mesmo ritmo sem descontar munição. A barra do HUD cobre a duração prevista para as vagas
+que podem ser preenchidas. Cada etapa concluída emite `round_loaded` e `ammo_changed`.
+O jogador pode interromper a sequência com um disparo válido ou ao guardar a arma.
+As unidades já carregadas permanecem disponíveis e a etapa incompleta não gasta munição.
+
 ```json
 {
   "version": 1,
@@ -2433,27 +2466,31 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
      "price": 0, "currency": "money", "damage": 38.0, "pellets": 1,
      "falloff_start_m": 40.0, "falloff_end_m": 120.0, "min_damage_mult": 0.4, "max_range_m": 160.0,
      "fire_interval_s": 0.35, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 10, "reserve_ammo": 50, "reload_s": 1.8,
+     "reload_mode": "magazine",
      "hip_spread_deg": 2.0, "ads_spread_deg": 0.3, "move_spread_add_deg": 1.5, "ads_time_s": 0.18,
      "ads_zoom_min": 1.5, "ads_zoom_max": 1.5, "scoped": false, "reticle_kind": 0,
      "recoil_pitch_deg": 1.0, "recoil_recover_s": 0.15, "noise_radius_m": 60.0, "shot_sfx": "shot_22"},
-    {"id": "shotgun_12", "name": "Espingarda calibre 12", "description": "Nove bagos por tiro. Devastadora de perto, inútil de longe.",
-     "price": 1800, "currency": "money", "damage": 16.0, "pellets": 9,
-     "falloff_start_m": 8.0, "falloff_end_m": 35.0, "min_damage_mult": 0.1, "max_range_m": 60.0,
-     "fire_interval_s": 0.9, "cycle_s": 0.55, "cycle_sfx": "pump_cycle", "mag_size": 5, "reserve_ammo": 30, "reload_s": 3.0,
-     "hip_spread_deg": 6.0, "ads_spread_deg": 4.5, "move_spread_add_deg": 1.0, "ads_time_s": 0.2,
+    {"id": "shotgun_12", "name": "Espingarda calibre 12", "description": "Arma de curta distância: nove bagos por tiro, devastadora até uns 15 m. Passando de 30 m, quase não machuca.",
+     "price": 4000, "currency": "money", "damage": 16.0, "pellets": 9,
+     "falloff_start_m": 14.0, "falloff_end_m": 45.0, "min_damage_mult": 0.12, "max_range_m": 70.0,
+     "fire_interval_s": 0.9, "cycle_s": 0.55, "cycle_sfx": "pump_cycle", "mag_size": 5, "reserve_ammo": 40, "reload_s": 3.0,
+     "reload_mode": "single", "insert_sfx": "reload_shell",
+     "hip_spread_deg": 5.0, "ads_spread_deg": 3.0, "move_spread_add_deg": 1.0, "ads_time_s": 0.2,
      "ads_zoom_min": 1.2, "ads_zoom_max": 1.2, "scoped": false, "reticle_kind": 0,
      "recoil_pitch_deg": 5.0, "recoil_recover_s": 0.3, "noise_radius_m": 110.0, "shot_sfx": "shot_12"},
     {"id": "rifle_308", "name": "Rifle .308 com luneta 4x", "description": "Ferrolho preciso. Derruba fêmeas e machos a distância.",
-     "price": 4500, "currency": "money", "damage": 110.0, "pellets": 1,
+     "price": 10000, "currency": "money", "damage": 110.0, "pellets": 1,
      "falloff_start_m": 120.0, "falloff_end_m": 300.0, "min_damage_mult": 0.6, "max_range_m": 360.0,
      "fire_interval_s": 1.2, "cycle_s": 0.8, "cycle_sfx": "bolt_cycle", "mag_size": 5, "reserve_ammo": 30, "reload_s": 2.5,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.0, "ads_spread_deg": 0.1, "move_spread_add_deg": 2.5, "ads_time_s": 0.3,
      "ads_zoom_min": 2.0, "ads_zoom_max": 4.0, "scoped": true, "reticle_kind": 0,
      "recoil_pitch_deg": 4.0, "recoil_recover_s": 0.35, "noise_radius_m": 140.0, "shot_sfx": "shot_308"},
     {"id": "rifle_3006", "name": "Rifle .30-06 semiautomático", "description": "Tiros rápidos para segurar o bando inteiro.",
-     "price": 9500, "currency": "money", "damage": 115.0, "pellets": 1,
+     "price": 24000, "currency": "money", "damage": 115.0, "pellets": 1,
      "falloff_start_m": 120.0, "falloff_end_m": 300.0, "min_damage_mult": 0.6, "max_range_m": 360.0,
      "fire_interval_s": 0.45, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 5, "reserve_ammo": 40, "reload_s": 2.6,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.0, "ads_spread_deg": 0.2, "move_spread_add_deg": 2.5, "ads_time_s": 0.3,
      "ads_zoom_min": 2.0, "ads_zoom_max": 4.0, "scoped": true, "reticle_kind": 0,
      "recoil_pitch_deg": 3.5, "recoil_recover_s": 0.25, "noise_radius_m": 150.0, "shot_sfx": "shot_3006"},
@@ -2461,9 +2498,18 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
      "price": 300, "currency": "gold", "damage": 180.0, "pellets": 1,
      "falloff_start_m": 200.0, "falloff_end_m": 400.0, "min_damage_mult": 0.7, "max_range_m": 400.0,
      "fire_interval_s": 1.4, "cycle_s": 0.9, "cycle_sfx": "bolt_cycle", "mag_size": 5, "reserve_ammo": 25, "reload_s": 2.8,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.5, "ads_spread_deg": 0.05, "move_spread_add_deg": 3.0, "ads_time_s": 0.35,
      "ads_zoom_min": 3.0, "ads_zoom_max": 8.0, "scoped": true, "reticle_kind": 1,
-     "recoil_pitch_deg": 5.5, "recoil_recover_s": 0.4, "noise_radius_m": 160.0, "shot_sfx": "shot_338"}
+     "recoil_pitch_deg": 5.5, "recoil_recover_s": 0.4, "noise_radius_m": 160.0, "shot_sfx": "shot_338"},
+    {"id": "dual_berettas", "name": "Berettas duplas", "description": "Duas pistolas douradas em uma só vaga. Os tiros alternam entre as mãos e a recarga repõe as duas de uma vez.",
+     "price": 8000, "currency": "money", "damage": 30.0, "pellets": 1,
+     "falloff_start_m": 20.0, "falloff_end_m": 80.0, "min_damage_mult": 0.35, "max_range_m": 100.0,
+     "fire_interval_s": 0.22, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 20, "reserve_ammo": 80, "reload_s": 2.4,
+     "reload_mode": "magazine",
+     "hip_spread_deg": 3.0, "ads_spread_deg": 1.0, "move_spread_add_deg": 2.0, "ads_time_s": 0.18,
+     "ads_zoom_min": 1.2, "ads_zoom_max": 1.2, "scoped": false, "reticle_kind": 0,
+     "recoil_pitch_deg": 1.3, "recoil_recover_s": 0.18, "noise_radius_m": 100.0, "shot_sfx": "shot_dual"}
   ]
 }
 ```
@@ -2883,6 +2929,7 @@ Esquema (versão 2):
     "mouse_sensitivity": 1.0,
     "touch_sensitivity": 1.0,
     "invert_y": false,
+    "left_handed": false,
     "volume_master": 1.0,
     "volume_sfx": 1.0,
     "volume_ambience": 0.7,
@@ -2928,9 +2975,9 @@ Cena principal: `res://src/ui/boot/boot.tscn`. Troca **sempre** por `Router.goto
 | Cena (`ScenePaths`) | Arquivo | Dono | Botões (nós com nome único `%`) → destino |
 |---|---|---|---|
 | `BOOT` | `src/ui/boot/boot.tscn` | systems | `%StartButton` (tela cheia, "Toque para começar"): `Sfx.unlock_audio()`, tela cheia em toque, → `MAIN_MENU` |
-| `MAIN_MENU` | `src/ui/main_menu/main_menu.tscn` | systems | `%PlayButton` → `MAP_SELECT`; `%FriendsButton` ("Jogar com amigos (beta)"; sempre visível desde a F6) → `LOBBY`; `%ShopButton` → `SHOP`; `%DonateButton` → `DONATE`; `%SettingsButton` → `SETTINGS`; mostra `%MoneyLabel`, `%GoldLabel` |
+| `MAIN_MENU` | `src/ui/main_menu/main_menu.tscn` | systems | `%PlayButton` → `MAP_SELECT` · `%SoloHordeButton` → `PREPARATION` (Horda solo) · `%FriendsButton` ("Jogar com amigos (beta)"; sempre visível desde a F6) → `LOBBY`; `%ShopButton` → `SHOP`; `%DonateButton` → `DONATE`; `%SettingsButton` → `SETTINGS`; mostra `%MoneyLabel`, `%GoldLabel` |
 | `MAP_SELECT` | `src/ui/map_select/map_select.tscn` | systems | botões gerados `Map_<map_id>` (indisponível: desabilitado, "Em breve") → seta `Router.selected_map_id` → `PREPARATION`; `%BackButton` |
-| `PREPARATION` | `src/ui/preparation/preparation.tscn` | systems | `Contract_<index>` (0-based; trancado = desabilitado), `%WeaponSlot0`, `%WeaponSlot1`, `%DogOption` (OptionButton), `Item_<id>` (CheckButton; sem etiqueta de tecla desde 1.4, abaixo), `%StartHuntButton` → `Router.start_hunt(Profile.build_hunt_request(...))`; `%ShopButton`; `%BackButton` → `MAP_SELECT` |
+| `PREPARATION` | `src/ui/preparation/preparation.tscn` | systems | Na Horda solo, `%HordeLevel_<level>` escolhe o nível, `%StartHuntButton` inicia o pedido de `Profile.build_solo_horde_request` e `%BackButton` volta ao menu. Nos contratos, `Contract_<index>` (0-based; trancado = desabilitado), `%WeaponSlot0`, `%WeaponSlot1`, `%DogOption` (OptionButton), `Item_<id>` (CheckButton; sem etiqueta de tecla desde 1.4, abaixo), `%StartHuntButton` → `Router.start_hunt(Profile.build_hunt_request(...))`; `%ShopButton`; `%BackButton` → `MAP_SELECT` |
 | `HUNT` | `src/hunt/hunt.tscn` | B | — |
 | `RESULT` | `src/ui/result/result.tscn` | systems | lê `Router.last_result`: resultado, lista de abates (tipo, kg, R$), bônus, total, lavoura %. `%ContinueButton` → `SHOP` (em sala: `LOBBY`); `%RetryButton` → `PREPARATION`; `%MenuButton` → `MAIN_MENU` |
 | `SHOP` | `src/ui/shop/shop.tscn` | systems | abas Armas/Equipamentos/Cães; `Buy_<id>`; `%NextHuntButton` → `PREPARATION`; `%BackButton` → `MAIN_MENU` |
@@ -3090,8 +3137,8 @@ entrada e os 8 de teste de §6.8), `HealthStrip` (`HEIGHT_PX`, `set_health`, `se
 o `contract_sigs` cobre os métodos das duas vistas e os dois do `Player`; a constante `HealthStrip.HEIGHT_PX` é
 conferida pelo teste unitário, não pelo `contract_sigs`, como registra o comentário dele):
 - `WeaponPanel` solto (sem `Hud`): `set_weapons([carbine_22, shotgun_12])` → chips `Chip_1`, `Chip_2`, fileira visível,
-  teclas "1" e "2" (iguais a `InputSetup.get_key_label(&"weapon_1"/&"weapon_2")`); com uma arma a fileira some; com as 5
-  há `Chip_1`…`Chip_5` e nenhum `Chip_6`; `set_active(1)` → `get_active_index() == 1`, nome "Espingarda calibre 12",
+  teclas "1" e "2" (iguais a `InputSetup.get_key_label(&"weapon_1"/&"weapon_2")`); com uma arma a fileira some; com as 6
+  há `Chip_1`…`Chip_6` e nenhum `Chip_7`; `set_active(1)` → `get_active_index() == 1`, nome "Espingarda calibre 12",
   `get_portrait_path() == ScenePaths.weapon_art(&"shotgun_12")`; `set_active(9)` não muda nada; id sem PNG nem SVG
   (lista com um id falso) → `get_portrait_path() == ""` sem erro fatal; `set_ammo(5, 30, false, 10)` → "5" e "| 30", não
   baixa; `set_ammo(2, 30, false, 10)` → baixa (2 ≤ 2,5); `set_ammo(0, 0, false, 5)` → baixa; `set_ammo(3, 0, true, 5)` →
@@ -3279,7 +3326,7 @@ Critérios de aceite:
 
 ### art-director (assets)
 Arquivos: `assets/audio/sfx_library.gd` (+ `assets/audio/synth/*.gd`), `assets/models/boar/boar_visual.tscn|.gd`,
-`assets/models/dog/dog_visual.tscn|.gd`, `assets/models/weapons/{carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338}_view.tscn`
+`assets/models/dog/dog_visual.tscn|.gd`, `assets/models/weapons/{carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338,dual_berettas}_view.tscn`
 + `weapon_view.gd`, `assets/models/props/{farmhouse,barn,water_tank,fence_segment,gate,corn_bait,feed_trough}.tscn`,
 `assets/models/flora/flora_library.gd`, `assets/materials/terrain.tres`, `water.tres`,
 `assets/shaders/*.gdshader`, `assets/env/mato_grosso_env.tscn` (+ script), `assets/vfx/{impact_dust,impact_blood,impact_wood}.tscn`,
@@ -3532,8 +3579,8 @@ Critérios de aceite:
      esquerda além do FPS (se ligado).
   2. `--slot=2 --mag=1 --hp=25`: retrato e nome da espingarda, chip "2" realçado, pente "1" em vermelho, barra vermelha
      e "25".
-  3. `--horde --weapons=carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338 --slot=5`: cinco chips de "1" a "5" na
-     largura do painel, "5" realçado, retrato do .338, reserva "| ∞".
+  3. `--horde --weapons=carbine_22,shotgun_12,rifle_308,rifle_3006,rifle_338,dual_berettas --slot=6`: seis chips de "1" a "6" na
+     largura do painel, "6" realçado, retrato das Berettas duplas, reserva "| ∞".
   4. `--weapons=rifle_308 --items=medkit`: sem fileira (uma arma), sem colete (barra mais larga), retrato do .308.
   5. Os itens 1 e 3 com `--touch=on` a 1558×720 e 960×720: painel da arma na coluna da esquerda (x ≈ 128–376 no
      canvas virtual, base em `A − 320`: y 400 a 1558×720, y 640 na janela 960×720, cujo canvas é 1280×960) sem tocar slider, joystick, fileira de botões de item nem faixa da dica; chips sem número; faixa de vida de
@@ -3589,7 +3636,7 @@ do `HUNTER_STATE`: por isso aliados não veem nem ouvem o golpe, e ele conta com
 **Mudança de desenho em 0.9.9 (pedida pelo dono; substitui a §1.4/§2.6 do plano no ponto do uso).** A faca deixou de ser
 um golpe avulso e virou **arma branca equipável**: a ação `knife` (X, botão Faca) **equipa e desequipa**, a faca **fica na
 mão**, e quem golpeia é a ação `fire` (clique esquerdo, botão Tiro), um golpe por aperto, com a mesma `swing_interval_s`.
-`weapon_1`..`weapon_5`, `weapon_swap` e o toque num cartão de arma desequipam e selecionam a arma. Equipar é instantâneo;
+`weapon_1`..`weapon_6`, `weapon_swap` e o toque num cartão de arma desequipam e selecionam a arma. Equipar é instantâneo;
 com a faca na mão não há mira, recarga nem binóculo; morte, queda e espectador desequipam, e o revive volta com a arma. O
 `WeaponPanel` mostra "Faca" sem munição enquanto ela está na mão. **Nada disso muda a rede, os dados ou o acerto**: o
 golpe continua sendo o mesmo `C_SHOT` com o índice 254, com o mesmo alcance, ajuda de mira e dano por nível.
@@ -4000,6 +4047,7 @@ const W_SHOTGUN_12: StringName = &"shotgun_12"
 const W_RIFLE_308: StringName = &"rifle_308"
 const W_RIFLE_3006: StringName = &"rifle_3006"
 const W_RIFLE_338: StringName = &"rifle_338"
+const W_DUAL_BERETTAS: StringName = &"dual_berettas"
 
 # Equipment
 const I_BINOCULARS: StringName = &"binoculars"

@@ -2,9 +2,13 @@ extends "res://tests/lib/test_case.gd"
 ## Asset contract (docs/arquitetura.md section 7): paths, base classes, required children, API calls,
 ## triangle/mesh budgets, root transform ownership, dimensions, flora, env, vfx, audio ids, UI theme/icons.
 
-const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338"]
-## First-person weapon budget (docs/arquitetura.md section 7.3): triangles with arms, mesh nodes, unique materials.
-const WEAPON_MAX_TRIS: int = 12000
+const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338", &"dual_berettas"]
+## Count the model separately so a more detailed glove cannot satisfy the HD target.
+const HD_WEAPONS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006"]
+const HD_WEAPON_MIN_TRIS: int = 16001
+const HD_WEAPON_MAX_TRIS: int = 24000
+const WEAPON_MAX_TRIS: int = 10000
+const ARMS_MAX_TRIS: int = 12000
 const WEAPON_MAX_MESHES: int = 4
 const WEAPON_MAX_MATERIALS: int = 4
 ## The first-person knife with the arm (docs/plano_faca_mochila_folego.md 1.7): tighter than the guns.
@@ -72,7 +76,7 @@ const FLORA_BUILD_INFO_MS: float = 200.0
 const FLORA_MAP_ID: StringName = &"mato_grosso"
 
 const SFX_IDS: Array[StringName] = [
-	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"dry_fire", &"reload_start", &"reload_end",
+	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"shot_dual", &"dry_fire", &"reload_start", &"reload_end", &"reload_round", &"reload_shell",
 	&"bolt_cycle", &"pump_cycle", &"weapon_swap", &"scope_in", &"scope_out",
 	&"impact_dirt", &"impact_wood", &"impact_flesh",
 	&"step_grass", &"step_dirt", &"player_hurt", &"player_heal", &"player_death", &"heartbeat", &"binocular_in",
@@ -380,6 +384,39 @@ func test_dog_visual_contract() -> void:
 # Weapons
 # --------------------------------------------------------------------------------------------
 
+func test_carbine_exchanges_magazines_and_resets_on_cancel() -> void:
+	var view := _spawn(ScenePaths.weapon_view(Ids.W_CARBINE_22)) as WeaponViewBase
+	view.setup(Ids.W_CARBINE_22)
+	view.set_process(false)
+	var box := view.get_node("Gun/Mover") as MeshInstance3D
+	var glove := view.get_node("Gun/LeftArm") as MeshInstance3D
+	var support := view.get_node("Gun/RightArm") as MeshInstance3D
+	var rest := box.transform
+	var first := box.mesh
+	var duration := float(Data.get_weapon(Ids.W_CARBINE_22)["reload_s"])
+	eq(glove.get_blend_shape_count(), 1, "a mão tem uma pose de preensão")
+	view.play_reload(duration)
+	view.call("_process", duration * 0.26)
+	var grasp := glove.transform.affine_inverse() * box.transform
+	for portion: float in [0.10, 0.14, 0.14]:
+		view.call("_process", duration * portion)
+		ok(grasp.is_equal_approx(glove.transform.affine_inverse() * box.transform), "pente acompanha a mão")
+		ok(box.position.y < rest.origin.y - 0.035, "pente desencaixado")
+		ok(support.transform.is_equal_approx(Transform3D.IDENTITY), "mão de apoio firme")
+	near(glove.get_blend_shape_value(0), 1.0, 0.001, "dedos fechados")
+	ok(box.mesh != first, "a mão traz o segundo pente")
+	view.stop_reload()
+	ok(box.mesh == first and box.transform.is_equal_approx(rest), "cancelamento restaura o pente original")
+	ok(glove.transform.is_equal_approx(Transform3D.IDENTITY), "retorno da mão")
+	near(glove.get_blend_shape_value(0), 0.0, 0.001, "dedos em repouso")
+	view.play_reload(duration)
+	view.call("_process", duration + 0.01)
+	ok(box.mesh != first and box.transform.is_equal_approx(rest), "mesmo com salto de tempo o segundo pente fica encaixado")
+	view.play_reload(duration)
+	view.call("_process", duration)
+	ok(box.mesh == first and box.transform.is_equal_approx(rest), "o ciclo seguinte reutiliza as malhas")
+
+
 func test_weapon_views_contract() -> void:
 	for id: StringName in WEAPON_IDS:
 		var path: String = ScenePaths.weapon_view(id)
@@ -398,10 +435,22 @@ func test_weapon_views_contract() -> void:
 		_forbidden(view, "weapon_view/%s" % id)
 		var meshes: Array[MeshInstance3D] = _meshes(view)
 		ok(meshes.size() <= WEAPON_MAX_MESHES, "%s: %d MeshInstance3D (<= %d)" % [id, meshes.size(), WEAPON_MAX_MESHES])
-		var weapon_tris: int = _tree_tris(view)
-		ok(weapon_tris <= WEAPON_MAX_TRIS, "%s: %d triangulos (<= %d)" % [id, weapon_tris, WEAPON_MAX_TRIS])
+		var weapon_tris: int = _tree_tris(view.get_node("Gun/Body")) + _tree_tris(view.get_node("Gun/Mover"))
+		var arm_tris: int = _tree_tris(view) - weapon_tris
+		var limit: int = HD_WEAPON_MAX_TRIS if id in HD_WEAPONS else WEAPON_MAX_TRIS
+		if id == Ids.W_DUAL_BERETTAS:
+			limit = HD_WEAPON_MAX_TRIS * 2
+			var right := view.get_node("Gun/Body") as MeshInstance3D
+			var left := view.get_node("Gun/Mover") as MeshInstance3D
+			ok(right.mesh == left.mesh, "as duas instâncias compartilham a malha")
+			ok(weapon_tris >= 2 * HD_WEAPON_MIN_TRIS, "mais de 16 mil triângulos por peça")
+		elif id in HD_WEAPONS:
+			var minimum := 18001 if id == Ids.W_CARBINE_22 else HD_WEAPON_MIN_TRIS
+			ok(weapon_tris >= minimum, "%s: %d triangulos sem bracos (>= %d)" % [id, weapon_tris, minimum])
+		ok(weapon_tris <= limit, "%s: %d triangulos sem bracos (<= %d)" % [id, weapon_tris, limit])
+		ok(arm_tris <= ARMS_MAX_TRIS, "%s: %d triangulos nos bracos (<= %d)" % [id, arm_tris, ARMS_MAX_TRIS])
 		var weapon_materials: int = _unique_materials(meshes).size()
-		print("INFO weapon %s: %d MeshInstance3D, %d triangulos, %d materiais" % [id, meshes.size(), weapon_tris, weapon_materials])
+		print("INFO weapon %s: %d MeshInstance3D, %d triangulos na arma, %d nos bracos, %d materiais" % [id, meshes.size(), weapon_tris, arm_tris, weapon_materials])
 		ok(weapon_materials <= WEAPON_MAX_MATERIALS, "%s: %d materiais unicos (<= %d)" % [id, weapon_materials, WEAPON_MAX_MATERIALS])
 		for mi: MeshInstance3D in meshes:
 			eq(mi.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s: %s sem sombra" % [id, mi.name])
@@ -442,6 +491,19 @@ func _unique_materials(meshes: Array[MeshInstance3D]) -> Dictionary:
 			if m != null:
 				found[m.get_instance_id()] = true
 	return found
+
+
+## The item gestures share the glove builder with the weapon models, including two-handed poses.
+func test_item_glove_budgets() -> void:
+	for id: StringName in [Ids.I_MEDKIT, Ids.I_CORN_BAIT, Ids.I_ENERGY_DRINK, Ids.I_SCOUT_DRONE]:
+		var view: Node3D = _spawn(ScenePaths.item_view(id))
+		if view == null:
+			continue
+		view.setup(id)
+		var budget: Dictionary = view.get_budget()
+		print("INFO item %s: %s" % [id, budget])
+		ok(budget.triangles > 0 and budget.triangles <= 3500, "%s: triangulos com luvas" % id)
+		ok(budget.meshes <= 3 and budget.materials <= 3, "%s: malhas e materiais" % id)
 
 
 ## docs/plano_faca_mochila_folego.md 1.7 and 2.10 (ART4, F4): the first-person knife view. Tighter than the guns:
@@ -530,6 +592,19 @@ func test_gun_views_ignore_play_melee() -> void:
 		eq(errors_since(mark).size(), 0, "%s: play_melee nao gera erros: %s" % [id, str(errors_since(mark))])
 		eq(_count_type(view, "Node"), nodes_before, "%s: play_melee nao cria nem remove nos" % id)
 		ok(is_instance_valid(view.get_muzzle()), "%s: Muzzle continua valido depois do play_melee" % id)
+
+
+func test_dual_portrait_and_icon() -> void:
+	for path: String in [ScenePaths.weapon_art(Ids.W_DUAL_BERETTAS), ScenePaths.icon(Ids.W_DUAL_BERETTAS)]:
+		var tex := load(path) as Texture2D
+		ok(tex != null, path)
+		if tex != null:
+			eq(tex.get_size(), Vector2(128, 128) if path.ends_with(".svg") else Vector2(1024, 512), path)
+			var img := tex.get_image()
+			if img.is_compressed():
+				img.decompress()
+			ok(img.get_used_rect().has_area(), "imagem visível em " + path)
+			ok(img.detect_alpha() != Image.ALPHA_NONE, "fundo transparente em " + path)
 
 
 func test_knife_art_and_icons_exist() -> void:
@@ -985,6 +1060,32 @@ func test_energy_drink_icon_and_sound_exist() -> void:
 	await frames(2)
 
 
+func test_wave_siren_survives_a_busy_mix() -> void:
+	Sfx.play(&"horde_wave_start")
+	var cue: AudioStreamPlayer = Sfx.get(&"_wave_player")
+	var pool: Array = Sfx.get(&"_pool_2d")
+	var pitches: Array[float] = []
+	for i: int in pool.size() + 2:
+		var voice: AudioStreamPlayer = pool[Sfx.get(&"_next_2d")]
+		Sfx.play(&"shot_dual")
+		ok(voice.pitch_scale >= 0.97 and voice.pitch_scale <= 1.03, "variacao discreta")
+		pitches.append(voice.pitch_scale)
+		Sfx.play(&"step_grass")
+	ok(pitches[0] != pitches[1], "disparos consecutivos variam o timbre")
+	ok(cue.playing and cue.stream == Sfx.get(&"_streams")[&"horde_wave_start"], "sons curtos preservam a sirene")
+	eq(cue.bus, &"SFX", "sirene segue o volume dos efeitos")
+	ok(cue.volume_db < 0.0, "reserva margem para os disparos durante a sirene")
+	var explicit_voice: AudioStreamPlayer = pool[Sfx.get(&"_next_2d")]
+	Sfx.play(&"shot_22", -6.0, 1.25)
+	eq(explicit_voice.pitch_scale, 1.25, "respeita pitch explicito")
+	eq(explicit_voice.volume_db, -6.0, "respeita volume explicito")
+	Sfx.play(&"horde_wave_clear")
+	ok(cue.stream == Sfx.get(&"_streams")[&"horde_wave_clear"], "fim da onda substitui o aviso de inicio")
+	eq(cue.volume_db, 0.0, "o ajuste da sirene nao afeta o fim da onda")
+	cue.stop()
+	await frames(2)
+
+
 func test_horde_sounds_exist_and_play() -> void:
 	for id: StringName in [&"horde_wave_start", &"horde_wave_clear"]:
 		ok(Sfx.has_sound(id), "Sfx.has_sound(%s)" % id)
@@ -1005,7 +1106,8 @@ func test_horde_sounds_exist_and_play() -> void:
 			var bytes_per_sample: float = 2.0 if stream.format == AudioStreamWAV.FORMAT_16_BITS else 1.0
 			var channels: float = 2.0 if stream.stereo else 1.0
 			var seconds: float = float(stream.data.size()) / float(maxi(stream.mix_rate, 1)) / bytes_per_sample / channels
-			ok(seconds > 0.3 and seconds < 3.0, "%s dura %.2f s (esperado ~1 a 1,5 s)" % [id, seconds])
+			var expected: float = 2.6 if id == &"horde_wave_start" else 1.1
+			ok(absf(seconds - expected) < 0.05, "%s dura %.2f s (esperado %.1f s)" % [id, seconds, expected])
 	await frames(2)
 
 

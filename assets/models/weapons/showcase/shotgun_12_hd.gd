@@ -1,11 +1,13 @@
 extends "res://assets/models/weapons/showcase/hd_view.gd"
-## HD 12 gauge pump shotgun: deep walnut stock with a rubber pad, thick wide-mouthed barrel with a bead, magazine
+## HD 12 gauge pump shotgun: satin chestnut stock with a rubber pad, thick wide-mouthed barrel with a bead, magazine
 ## tube under it, and a wooden fore-end (the slide) that is the Mover and racks back on play_cycle. No scope, no arms.
 ## Same gun space as rifle_308_hd.gd: s = distance forward from the butt plate (z = -s), y up from the bore
 ## axis, x to the shooter's right. Nodes: Gun > Body (wood, hard surface), Gun > Mover (fore-end).
 
 const HDMesh := preload("res://assets/models/weapons/showcase/hd_mesh.gd")
 const RifleHD := preload("res://assets/models/weapons/showcase/rifle_308_hd.gd")
+
+const WOOD_SHADER: Shader = preload("res://assets/models/weapons/showcase/shotgun_wood.gdshader")
 
 const SURF_WOOD: int = 0
 const SURF_HARD: int = 1
@@ -26,24 +28,31 @@ const SIGHT_Y: float = 0.0200
 const SIGHT_S: float = 0.470
 const BEAD_Y: float = 0.0182
 const PUMP_TRAVEL: float = 0.13
-const STOCK_POINTS: int = 22
-const FOREND_POINTS: int = 18
+const STOCK_POINTS: int = 42
+const FOREND_POINTS: int = 40
+const FLUTE_START: float = 0.626
+const FLUTE_PITCH: float = 0.0086
+const FLUTE_COUNT: int = 17
 const AO_RAYS: int = 10
 const AO_RADIUS: float = 0.045
 
 ## Satin grey alloy for the receiver (blued black reads as a flat black box under the studio sky).
-const ALLOY: Array = [Color(0.21, 0.22, 0.245), 0.30, 0.50]
-const ALLOY_BRIGHT: Array = [Color(0.36, 0.37, 0.40), 0.40, 0.40]
+const ALLOY: Array = [Color(0.285, 0.30, 0.315), 0.0, 0.44]
+const GRAPHITE: Array = [Color(0.164, 0.176, 0.195), 0.0, 0.32]
+const ALLOY_BRIGHT: Array = [Color(0.435, 0.45, 0.48), 1.0, 0.34]
 const BRASS: Array = [Color(0.88, 0.72, 0.32), 1.0, 0.28]
 
-const TOP: Array = [[0.0, -0.0440], [0.03, -0.0420], [0.11, -0.0340], [0.19, -0.0275], [0.235, -0.0270],
-	[0.265, -0.0295], [0.30, -0.0285], [0.33, -0.0170], [0.355, -0.0075], [0.385, -0.0040]]
-const BOT: Array = [[0.0, -0.1500], [0.03, -0.1490], [0.12, -0.1180], [0.20, -0.0980], [0.24, -0.1030],
-	[0.275, -0.1100], [0.30, -0.1105], [0.322, -0.0990], [0.338, -0.0720], [0.355, -0.0520], [0.385, -0.0400]]
-const WID: Array = [[0.0, 0.0240], [0.03, 0.0245], [0.15, 0.0230], [0.22, 0.0190], [0.28, 0.0185], [0.33, 0.0175], [0.385, 0.0130]]
-const WIDEST: Array = [[0.0, 0.40], [0.4, 0.40]]
-const EXP_TOP: Array = [[0.0, 2.1], [0.3, 2.4], [0.385, 3.0]]
-const EXP_BOT: Array = [[0.0, 2.0], [0.385, 2.4]]
+const TOP: Array = [[0.0, -0.0500], [0.03, -0.0475], [0.11, -0.0360], [0.19, -0.0260],
+	[0.225, -0.0260], [0.250, -0.0310], [0.270, -0.0325], [0.300, -0.0270],
+	[0.330, -0.0170], [0.355, -0.0075], [0.385, -0.0040]]
+const BOT: Array = [[0.0, -0.1580], [0.03, -0.1550], [0.10, -0.1320], [0.17, -0.1080],
+	[0.205, -0.0960], [0.225, -0.0980], [0.255, -0.1090], [0.280, -0.1150],
+	[0.300, -0.1130], [0.318, -0.1020], [0.338, -0.0720], [0.355, -0.0520], [0.385, -0.0400]]
+const WID: Array = [[0.0, 0.0230], [0.03, 0.0245], [0.12, 0.0235], [0.20, 0.0200],
+	[0.25, 0.0180], [0.28, 0.0185], [0.33, 0.0175], [0.355, 0.0140], [0.385, 0.0120]]
+const WIDEST: Array = [[0.0, 0.43], [0.4, 0.40]]
+const EXP_TOP: Array = [[0.0, 2.0], [0.3, 2.1], [0.385, 2.7]]
+const EXP_BOT: Array = [[0.0, 1.9], [0.385, 2.2]]
 
 const F_TOP: Array = [[0.575, -0.0035], [0.80, -0.0035]]
 const F_BOT: Array = [[0.575, -0.0330], [0.610, -0.0440], [0.660, -0.0515], [0.740, -0.0510], [0.800, -0.0430]]
@@ -129,23 +138,19 @@ static func _side_frame() -> Transform3D:
 	return Transform3D(Basis(FWD, Vector3.UP, Vector3.RIGHT), Vector3.ZERO)
 
 
-## Walnut: the .308 wood shader with the checkering panels moved to the pistol grip and the fore-end.
+## Share the noise texture but keep the satin finish local to this model.
 static func get_materials() -> Dictionary:
-	if not _materials.is_empty():
-		return _materials
-	var base: Dictionary = RifleHD.get_materials()
-	var wood: ShaderMaterial = ShaderMaterial.new()
-	wood.shader = (base[SURF_WOOD] as ShaderMaterial).shader
-	wood.set_shader_parameter(&"noise_tex", (base[SURF_WOOD] as ShaderMaterial).get_shader_parameter(&"noise_tex"))
-	wood.set_shader_parameter(&"col_dark", Color(0.12, 0.052, 0.026))
-	wood.set_shader_parameter(&"col_mid", Color(0.30, 0.140, 0.070))
-	wood.set_shader_parameter(&"col_light", Color(0.46, 0.240, 0.120))
-	wood.set_shader_parameter(&"grip_panel", Vector4(0.285, -0.068, 0.034, 0.020))
-	wood.set_shader_parameter(&"fore_panel", Vector4(0.690, -0.026, 0.062, 0.0105))
-	wood.set_shader_parameter(&"fore_angle", 0.0)
-	wood.set_shader_parameter(&"tip_plane", 9.0)
-	wood.set_shader_parameter(&"cap_plane", Vector3(9.0, 10.0, 0.0))
-	_materials = {SURF_WOOD: wood, SURF_HARD: base[SURF_HARD]}
+	if _materials.is_empty():
+		var base: Dictionary = RifleHD.get_materials()
+		var wood: ShaderMaterial = ShaderMaterial.new()
+		wood.shader = WOOD_SHADER
+		wood.set_shader_parameter(&"flutes", Vector3(FLUTE_START, FLUTE_PITCH, FLUTE_COUNT))
+		wood.set_shader_parameter(&"noise_tex", (base[SURF_WOOD] as ShaderMaterial).get_shader_parameter(&"noise_tex"))
+		var graphite: ShaderMaterial = (base[SURF_HARD] as ShaderMaterial).duplicate()
+		graphite.set_shader_parameter(&"wear_color", Color(0.42, 0.44, 0.47))
+		graphite.set_shader_parameter(&"wear_amount", 0.84)
+		graphite.set_shader_parameter(&"smudge", 0.30)
+		_materials = {SURF_WOOD: wood, SURF_HARD: graphite}
 	return _materials
 
 
@@ -187,14 +192,17 @@ static func _stock(k: HDMesh) -> void:
 	k.crease_deg = 50.0
 	k.bevel_wear = 0.0
 	_fin(k, RifleHD.RUBBER)
-	k.loft([_ring(0.028, 0.93, 0.0), _ring(0.028, 0.985, 0.004), _ring(0.028, 1.003, 0.009), _ring(0.028, 1.003, 0.026)], true, false)
+	k.loft([_ring(0.028, 0.89, 0.0), _ring(0.028, 0.94, 0.002), _ring(0.028, 0.985, 0.005),
+		_ring(0.028, 1.003, 0.010), _ring(0.028, 1.003, 0.022),
+		_ring(0.028, 0.995, 0.023), _ring(0.028, 0.995, 0.024),
+		_ring(0.028, 1.006, 0.025), _ring(0.028, 1.006, 0.028)], true, false)
 	k.surface(SURF_WOOD)
 	k.paint(Color.WHITE, 0.0, 0.3)
 	var rings: Array = []
 	var s: float = 0.028
 	while s < 0.385:
 		rings.append(_ring(s))
-		s += 0.025
+		s += 0.0075
 	rings.append(_ring(0.385))
 	k.crease_deg = 60.0
 	k.loft(rings, false, true)
@@ -205,25 +213,25 @@ static func _stock(k: HDMesh) -> void:
 
 static func _barrel(k: HDMesh) -> void:
 	k.bevel_wear = 0.9
-	_fin(k, RifleHD.BLUED)
+	_fin(k, GRAPHITE)
 	k.lathe([
 		Vector3(0.560, 0.0130, 0), Vector3(0.600, 0.0130, 0), Vector3(0.700, 0.0126, 0), Vector3(0.950, 0.0122, 0),
 		Vector3(0.9720, 0.0129, 0), Vector3(0.9860, 0.0132, 0), Vector3(0.9900, 0.0126, 0), Vector3(0.9900, 0.0104, 0),
-		Vector3(0.9880, 0.0096, 0)], 18, Vector3.ZERO, FWD)
+		Vector3(0.9880, 0.0096, 0)], 44, Vector3.ZERO, FWD)
 	_fin(k, RifleHD.VOID)
-	k.lathe([Vector3(0.9880, 0.0096, 0), Vector3(0.9400, 0.0096, 0), Vector3(0.9400, 0.0, 0)], 12, Vector3.ZERO, FWD)
+	k.lathe([Vector3(0.9880, 0.0096, 0), Vector3(0.9400, 0.0096, 0), Vector3(0.9400, 0.0, 0)], 32, Vector3.ZERO, FWD)
 	# magazine tube under the barrel, with its end cap, and the hanger that clamps both
 	_fin(k, RifleHD.BLUED_SATIN)
 	var tube: Vector3 = _v(0.0, -0.0225, 0.0)
 	k.lathe([
 		Vector3(0.570, 0.0092, 0), Vector3(0.866, 0.0092, 0), Vector3(0.870, 0.0100, 0), Vector3(0.876, 0.0112, 0),
-		Vector3(0.892, 0.0112, 0), Vector3(0.896, 0.0100, 0), Vector3(0.896, 0.0, 0)], 14, tube, FWD)
+		Vector3(0.892, 0.0112, 0), Vector3(0.896, 0.0100, 0), Vector3(0.896, 0.0, 0)], 32, tube, FWD)
 	k.cbox(_v(0.800, -0.0105, 0.0), Vector3(0.0120, 0.0300, 0.012), 0.0014)
 	# bead sight on a short stalk
 	k.cbox(_v(0.968, 0.0140, 0.0), Vector3(0.0028, 0.0040, 0.006), 0.0006)
 	_fin(k, BRASS)
 	k.crease_deg = 180.0
-	k.sphere(_v(0.968, BEAD_Y, 0.0), Vector3.ONE * 0.0032, 10, 6)
+	k.sphere(_v(0.968, BEAD_Y, 0.0), Vector3.ONE * 0.0032, 20, 10)
 	k.crease_deg = 50.0
 
 
@@ -231,12 +239,14 @@ static func _receiver(k: HDMesh) -> void:
 	k.bevel_wear = 0.9
 	_fin(k, RifleHD.BLUED)
 	# barrel extension ring and the receiver block
-	k.lathe([Vector3(0.5700, 0.0, 0), Vector3(0.5700, 0.0150, 0), Vector3(0.5730, 0.0156, 0), Vector3(0.6000, 0.0156, 0), Vector3(0.6030, 0.0150, 0), Vector3(0.6030, 0.0, 0)], 16, Vector3.ZERO, FWD)
+	k.lathe([Vector3(0.5700, 0.0, 0), Vector3(0.5700, 0.0150, 0), Vector3(0.5730, 0.0156, 0), Vector3(0.6000, 0.0156, 0), Vector3(0.6030, 0.0150, 0), Vector3(0.6030, 0.0, 0)], 36, Vector3.ZERO, FWD)
 	_fin(k, ALLOY)
 	k.bevel_wear = 1.0
 	var recv: PackedVector2Array = PackedVector2Array([
-		Vector2(0.3600, -0.0305), Vector2(0.3565, -0.0130), Vector2(0.3670, 0.0060), Vector2(0.3830, 0.0150),
-		Vector2(0.3950, 0.0175), Vector2(0.5450, 0.0175), Vector2(0.5620, 0.0150), Vector2(0.5725, 0.0050), Vector2(0.5725, -0.0305)])
+		Vector2(0.3600, -0.0305), Vector2(0.3565, -0.0130), Vector2(0.3600, -0.0030),
+		Vector2(0.3670, 0.0060), Vector2(0.3750, 0.0115), Vector2(0.3830, 0.0150),
+		Vector2(0.3950, 0.0175), Vector2(0.5450, 0.0175), Vector2(0.5550, 0.0168),
+		Vector2(0.5620, 0.0150), Vector2(0.5690, 0.0105), Vector2(0.5725, 0.0050), Vector2(0.5725, -0.0305)])
 	k.extrude(recv, _side_frame(), -0.01425, 0.01425, 0.0034)
 	# ejection window on the right flank: bevelled rim, black recess, bolt face seen inside
 	var w: float = 0.01425
@@ -258,6 +268,14 @@ static func _receiver(k: HDMesh) -> void:
 		k.cbox(_v(0.3980, -0.0070, sx * w), Vector3(0.0007, 0.0450, 0.0010), 0.0)
 	for i in 6:
 		k.cbox(_v(0.4100 + 0.0085 * float(i), 0.0174, 0.0), Vector3(0.0215, 0.0008, 0.0012), 0.0)
+	# Small inset discs contrast with the broad satin side panels.
+	for sx: float in [-1.0, 1.0]:
+		for s: float in [0.386, 0.451]:
+			_fin(k, RifleHD.STEEL_DARK)
+			var center := _v(s, -0.022, sx * w)
+			k.lathe([Vector3(-0.0003, 0.0041, 0), Vector3(0.0003, 0.0041, 0),
+				Vector3(0.0006, 0.0033, 0), Vector3(0.0004, 0.0028, 0), Vector3(0.0004, 0, 0)],
+				16, center, Vector3.RIGHT * sx)
 	k.bevel_wear = 0.9
 	_fin(k, ALLOY)
 	# slide release and safety button
@@ -296,13 +314,23 @@ static func _forend(k: HDMesh) -> void:
 	k.surface(SURF_WOOD)
 	k.paint(Color.WHITE, 0.0, 0.3)
 	var rings: Array = []
-	for t: float in [0.0, 0.5, 0.85]:
+	for t: float in [0.0, 0.12, 0.30, 0.5, 0.70, 0.85]:
 		rings.append(_fore_ring(0.575, sqrt(1.0 - (1.0 - t) * (1.0 - t) * 0.97), 0.575 + 0.010 * t))
-	var s: float = 0.600
-	while s < 0.790:
+	# Rounded shoulders lead into shallow, transverse carved flutes. Each groove
+	# is part of the same loft, so its sides catch light and cast real shadows.
+	for s: float in [0.600, 0.610, 0.620]:
 		rings.append(_fore_ring(s))
-		s += 0.035
-	for t: float in [0.0, 0.5, 0.85, 1.0]:
+	for i in FLUTE_COUNT:
+		var center: float = FLUTE_START + float(i) * FLUTE_PITCH
+		rings.append(_fore_ring(center - 0.0026))
+		rings.append(_fore_ring(center - 0.0018, 0.991))
+		rings.append(_fore_ring(center - 0.0009, 0.955))
+		rings.append(_fore_ring(center + 0.0009, 0.955))
+		rings.append(_fore_ring(center + 0.0018, 0.991))
+		rings.append(_fore_ring(center + 0.0026))
+	for s: float in [0.774, 0.782, 0.790]:
+		rings.append(_fore_ring(s))
+	for t: float in [0.0, 0.35, 0.62, 0.82, 0.93, 0.98, 1.0]:
 		rings.append(_fore_ring(0.790, sqrt(1.0 - t * t * 0.97), 0.790 + 0.010 * t))
 	k.loft(rings, true, true)
 	# steel ring at the front of the fore-end

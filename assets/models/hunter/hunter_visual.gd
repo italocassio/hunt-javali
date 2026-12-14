@@ -66,6 +66,7 @@ var _move: float = 0.0
 var _phase: float = 0.0
 var _recoil: float = 0.0
 var _flash_t: float = 0.0
+var _dual_flash_side: int = 1
 var _reload_t: float = -1.0
 var _reload_d: float = 1.0
 var _hit_t: float = -1.0
@@ -149,6 +150,8 @@ func setup(slot: int, weapon_id: StringName) -> void:
 
 
 func set_weapon(weapon_id: StringName) -> void:
+	if weapon_id != _weapon:
+		stop_reload()
 	if _parts.is_empty():   # before setup: setup() picks it up
 		_weapon = weapon_id
 		return
@@ -198,18 +201,25 @@ func set_look_pitch(pitch_rad: float) -> void:
 func play_fire() -> void:
 	if _dead or _weapon == Held.BINOCULARS:
 		return
+	stop_reload()
 	_recoil = 1.0
 	_flash_t = FLASH_S
+	if _weapon == Held.DUAL:
+		_dual_flash_side = 1 - _dual_flash_side
 	_flash.visible = true
 	_flash.rotation = Vector3(0.0, 0.0, randf() * TAU)
 	_flash.scale = Vector3.ONE * (float(_held["flash"]) * randf_range(0.85, 1.15))
 
 
 func play_reload(duration_s: float) -> void:
-	if _dead:
+	if _dead or _weapon == Held.BINOCULARS:
 		return
 	_reload_d = maxf(duration_s, 0.1)
 	_reload_t = 0.0
+
+
+func stop_reload() -> void:
+	_reload_t = -1.0
 
 
 func play_hit() -> void:
@@ -225,7 +235,7 @@ func play_death(instant: bool = false) -> void:
 	_death_t = DEATH_S if instant else 0.0
 	_flash_t = 0.0
 	_flash.visible = false
-	_reload_t = -1.0
+	stop_reload()
 	_hit_t = -1.0
 	_recoil = 0.0
 	_aim_on = false
@@ -326,7 +336,8 @@ func _update_pose(delta: float) -> void:
 	var show_gun: bool = armed or _aim > 0.5
 	var poses: Dictionary = _held["poses"]
 	if armed:
-		var aim_xf: Transform3D = Rig.aim_xf(tb, _hips.rotation.y, _pitch, _held["anchor"], Rig.POCKET)
+		var aim_target: Vector3 = Held.DUAL_AIM if _weapon == Held.DUAL else Rig.POCKET
+		var aim_xf: Transform3D = Rig.aim_xf(tb, _hips.rotation.y, _pitch, _held["anchor"], aim_target)
 		var low: Transform3D = poses["low"]["xf"]
 		low.origin.y += sin(_phase * 2.0) * 0.012 * _move
 		low.origin.x += sin(_phase) * 0.012 * _move
@@ -381,7 +392,8 @@ func _update_pose(delta: float) -> void:
 
 	# --- markers follow the model
 	var chain: Transform3D = _body.transform * _hips.transform * _torso.transform
-	_muzzle.transform = chain * gun_xf * Transform3D(Basis.IDENTITY, _held["muzzle"])
+	var muzzle_point: Vector3 = _held["muzzles"][_dual_flash_side] if _weapon == Held.DUAL else _held["muzzle"]
+	_muzzle.transform = chain * gun_xf * Transform3D(Basis.IDENTITY, muzzle_point)
 	_name_anchor.position = chain * Vector3(0.0, Rig.NECK_Y, 0.0) + Vector3(0.0, Rig.ANCHOR_UP, 0.0)
 
 

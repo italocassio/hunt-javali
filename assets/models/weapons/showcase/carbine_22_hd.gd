@@ -1,8 +1,8 @@
 extends "res://assets/models/weapons/showcase/hd_view.gd"
-## HD .22 bolt carbine: slim pale stock, thin tapered barrel, open sights (the ADS lines up the rear notch and
+## HD .22 carbine: warm beech stock, thin tapered barrel, open sights (the ADS lines up the rear notch and
 ## the front post), bolt with a ball handle, little box magazine. No scope, no arms (weapon_view.gd adds them).
 ## Same gun space as rifle_308_hd.gd: s = distance forward from the butt plate (z = -s), y up from the bore
-## axis, x to the shooter's right. Nodes: Gun > Body (wood, hard surface), Gun > Mover (bolt).
+## axis, x to the shooter's right. Nodes: Gun > Body (wood, hard surface), Gun > Mover (magazine).
 
 const HDMesh := preload("res://assets/models/weapons/showcase/hd_mesh.gd")
 const RifleHD := preload("res://assets/models/weapons/showcase/rifle_308_hd.gd")
@@ -17,14 +17,14 @@ const HIP_PIVOT: Vector3 = HIP_ORIGIN + Vector3(0.0, -0.09, -0.03)
 ## its own narrower FOV, tan(fov'/2) = k * tan(75/2) -> k 0.55 ~ 46 degrees, bigger and closer than the world.
 const VIEW_DEPTH: float = 0.55
 const RHAND: Vector3 = HIP_ORIGIN + Vector3(0.0, -0.0725, -0.29)
-const LHAND: Vector3 = HIP_ORIGIN + Vector3(0.0, -0.026, -0.5)
+const LHAND: Vector3 = HIP_ORIGIN + Vector3(0.0, -0.018, -0.538)
 
 const FWD: Vector3 = Vector3(0.0, 0.0, -1.0)
 const MUZZLE_S: float = 0.945
 ## Sight line (y of the rear notch / front post tip) and the station of the rear sight.
 const SIGHT_Y: float = 0.0186
 const SIGHT_S: float = 0.455
-const STOCK_POINTS: int = 20
+const STOCK_POINTS: int = 72
 const RECV_R: float = 0.0128
 const AO_RAYS: int = 10
 const AO_RADIUS: float = 0.04
@@ -59,14 +59,10 @@ func _model() -> Dictionary:
 	return get_model()
 
 
-func _animate_mover(t: float) -> void:
-	var lift: float = 0.0
-	var back: float = 0.0
-	if t >= 0.0:
-		lift = smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.8, 1.0, t))
-		back = smoothstep(0.2, 0.5, t) * (1.0 - smoothstep(0.55, 0.85, t))
-	_mover.rotation = Vector3(0.0, 0.0, 1.05 * lift)
-	_mover.position = Vector3(0.0, 0.0, 0.085 * back)
+func _animate_mover(_t: float) -> void:
+	# The showcase keeps the decorative magazine fixed in its resting position.
+	_mover.rotation = Vector3.ZERO
+	_mover.position = Vector3.ZERO
 
 
 static func get_stats() -> Dictionary:
@@ -103,7 +99,7 @@ static func _side_frame() -> Transform3D:
 	return Transform3D(Basis(FWD, Vector3.UP, Vector3.RIGHT), Vector3.ZERO)
 
 
-## Pale beech: the .308 wood shader with lighter colours and no grip / fore-end panels.
+## Honey beech with inset diamond panels and a satin finish.
 static func get_materials() -> Dictionary:
 	if not _materials.is_empty():
 		return _materials
@@ -111,55 +107,69 @@ static func get_materials() -> Dictionary:
 	var wood: ShaderMaterial = ShaderMaterial.new()
 	wood.shader = (base[SURF_WOOD] as ShaderMaterial).shader
 	wood.set_shader_parameter(&"noise_tex", (base[SURF_WOOD] as ShaderMaterial).get_shader_parameter(&"noise_tex"))
-	wood.set_shader_parameter(&"col_dark", Color(0.20, 0.125, 0.080))
-	wood.set_shader_parameter(&"col_mid", Color(0.320, 0.215, 0.145))
-	wood.set_shader_parameter(&"col_light", Color(0.400, 0.290, 0.205))
-	wood.set_shader_parameter(&"varnish_roughness", 0.40)
-	# sober beech: fine, straight veins, no smoky patches
-	wood.set_shader_parameter(&"smoke_amount", 0.08)
-	wood.set_shader_parameter(&"ring_amount", 0.45)
-	wood.set_shader_parameter(&"ring_freq", 34.0)
+	wood.set_shader_parameter(&"col_dark", Color(0.18, 0.085, 0.044))
+	wood.set_shader_parameter(&"col_mid", Color(0.370, 0.208, 0.098))
+	wood.set_shader_parameter(&"col_light", Color(0.500, 0.310, 0.160))
+	wood.set_shader_parameter(&"varnish_roughness", 0.29)
+	# Fine, light grain with a satin finish.
+	wood.set_shader_parameter(&"smoke_amount", 0.20)
+	wood.set_shader_parameter(&"ring_amount", 0.25)
+	wood.set_shader_parameter(&"ring_freq", 18.0)
 	wood.set_shader_parameter(&"warp_amount", 0.12)
-	wood.set_shader_parameter(&"tone_amount", 0.45)
-	wood.set_shader_parameter(&"grip_panel", Vector4(0.285, -0.060, 0.026, 0.0))
-	wood.set_shader_parameter(&"fore_panel", Vector4(0.50, -0.02, 0.0, 0.0))
-	wood.set_shader_parameter(&"tip_plane", 9.0)
+	wood.set_shader_parameter(&"tone_amount", 0.68)
+	wood.set_shader_parameter(&"grip_panel", Vector4(0.261, -0.052, 0.044, 0.022))
+	wood.set_shader_parameter(&"fore_panel", Vector4(0.487, -0.0195, 0.078, 0.0090))
+	wood.set_shader_parameter(&"checker_freq", 350.0)
+	wood.set_shader_parameter(&"checker_slope", 0.24)
+	wood.set_shader_parameter(&"panel_trim", 0.85)
+	wood.set_shader_parameter(&"grip_angle", -0.42)
+	wood.set_shader_parameter(&"tip_plane", 0.569)
 	wood.set_shader_parameter(&"cap_plane", Vector3(9.0, 10.0, 0.0))
-	_materials = {SURF_WOOD: wood, SURF_HARD: base[SURF_HARD]}
+	var hard := base[SURF_HARD].duplicate() as ShaderMaterial
+	hard.set_shader_parameter(&"satin", 0.47)
+	_materials = {SURF_WOOD: wood, SURF_HARD: hard}
 	return _materials
 
 
 static func _build_model() -> Dictionary:
 	var t0: int = Time.get_ticks_msec()
 	var body: HDMesh = HDMesh.new()
-	var bolt: HDMesh = HDMesh.new()
+	var mover: HDMesh = HDMesh.new()
 	_stock(body)
 	_barrel(body)
 	_receiver(body)
 	_sights(body)
 	_bottom_metal(body)
-	_bolt_parts(bolt)
+	_bolt_parts(body)
+	_magazine(mover, Color(0.60, 0.65, 0.69))
 	var built_body: Dictionary = body.build()
-	var built_bolt: Dictionary = bolt.build()
+	var built_mover: Dictionary = mover.build()
 	var faces: PackedVector3Array = body.get_faces().duplicate()
-	faces.append_array(bolt.get_faces())
+	faces.append_array(mover.get_faces())
 	var occluders: TriangleMesh = TriangleMesh.new()
 	occluders.create_from_faces(faces)
 	HDMesh.bake_ao(built_body, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
-	HDMesh.bake_ao(built_bolt, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
+	HDMesh.bake_ao(built_mover, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
 	var mats: Dictionary = get_materials()
 	var body_mesh: ArrayMesh = ArrayMesh.new()
 	HDMesh.commit(built_body, body_mesh, mats)
-	var bolt_mesh: ArrayMesh = ArrayMesh.new()
-	HDMesh.commit(built_bolt, bolt_mesh, mats)
+	var magazine_mesh: ArrayMesh = ArrayMesh.new()
+	HDMesh.commit(built_mover, magazine_mesh, mats)
+	# Matching silhouette, different trim. Only one is drawn at a time.
+	var spare := HDMesh.new()
+	_magazine(spare, Color(0.96, 0.57, 0.15))
+	var built_spare := spare.build()
+	HDMesh.bake_ao(built_spare, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
+	var spare_mesh := ArrayMesh.new()
+	HDMesh.commit(built_spare, spare_mesh, mats)
 	var stats: Dictionary = {
-		"triangles": body.triangle_count() + bolt.triangle_count(),
-		"surfaces": body_mesh.get_surface_count() + bolt_mesh.get_surface_count(),
+		"triangles": body.triangle_count() + mover.triangle_count(),
+		"surfaces": body_mesh.get_surface_count() + magazine_mesh.get_surface_count(),
 		"materials": mats.size(),
 		"mesh_instances": 2,
 		"build_ms": Time.get_ticks_msec() - t0,
 	}
-	return {"body": body_mesh, "bolt": bolt_mesh, "mover": bolt_mesh, "stats": stats}
+	return {"body": body_mesh, "mover": magazine_mesh, "spare": spare_mesh, "stats": stats}
 
 
 # --- stock ---------------------------------------------------------------------------------------
@@ -173,13 +183,9 @@ static func _stock(k: HDMesh) -> void:
 	k.paint(Color.WHITE, 0.0, 0.3)
 	var rings: Array = []
 	var s: float = 0.015
-	while s < 0.30:
-		rings.append(_ring(s))
-		s += 0.025
-	s = 0.30
 	while s < 0.595:
 		rings.append(_ring(s))
-		s += 0.045
+		s += 0.0048
 	for t: float in [0.0, 0.5, 0.85, 1.0]:
 		rings.append(_ring(0.595 + 0.012 * t, sqrt(1.0 - t * t * 0.97)))
 	k.crease_deg = 60.0
@@ -195,7 +201,7 @@ static func _barrel(k: HDMesh) -> void:
 	k.lathe([
 		Vector3(0.420, 0.0098, 0), Vector3(0.50, 0.0092, 0), Vector3(0.60, 0.0082, 0), Vector3(0.80, 0.0073, 0),
 		Vector3(0.925, 0.0068, 0), Vector3(0.9425, 0.0068, 0), Vector3(0.9450, 0.0062, 0), Vector3(0.9450, 0.0038, 0)],
-		14, Vector3.ZERO, FWD)
+		32, Vector3.ZERO, FWD)
 	_fin(k, RifleHD.VOID)
 	k.lathe([Vector3(0.9450, 0.0038, 0), Vector3(0.925, 0.0038, 0), Vector3(0.925, 0.0, 0)], 10, Vector3.ZERO, FWD)
 	# barrel band where the wood ends
@@ -209,11 +215,22 @@ static func _receiver(k: HDMesh) -> void:
 	var profile: Array = [
 		Vector3(0.262, 0.0085, 0), Vector3(0.262, 0.0120, 0), Vector3(0.2645, RECV_R, 0), Vector3(0.325, RECV_R, 0),
 		Vector3(0.395, RECV_R, 0), Vector3(0.4255, RECV_R, 0), Vector3(0.4280, 0.0120, 0), Vector3(0.4280, 0.0100, 0)]
-	# segments 2..6 of 24 = 30..105 degrees from the top toward the right: ejection port
-	var port: Callable = func(ring: int, seg: int) -> bool: return ring == 3 and seg >= 2 and seg <= 6
-	k.lathe(profile, 24, Vector3.ZERO, FWD, Vector3.UP, port, 0.0083)
+	# segments 4..13 of 48 = 30..105 degrees from the top toward the right: ejection port
+	var port: Callable = func(ring: int, seg: int) -> bool: return ring == 3 and seg >= 4 and seg <= 13
+	k.lathe(profile, 48, Vector3.ZERO, FWD, Vector3.UP, port, 0.0083)
 	_fin(k, RifleHD.VOID)
 	k.lathe([Vector3(0.390, 0.0082, 0), Vector3(0.325, 0.0082, 0)], 12, Vector3.ZERO, FWD)
+	# Narrow contrasting trim and an engraved lozenge on the visible flank.
+	_fin(k, [Color(0.60, 0.44, 0.25), 1.0, 0.31])
+	for s: float in [0.268, 0.419]:
+		k.lathe([Vector3(s - 0.0004, RECV_R, 0), Vector3(s, RECV_R + 0.00022, 0),
+			Vector3(s + 0.0009, RECV_R + 0.00022, 0), Vector3(s + 0.0013, RECV_R, 0)], 40, Vector3.ZERO, FWD)
+	for side: float in [-1.0, 1.0]:
+		var filigree: Array = []
+		for z: float in [0.284, 0.304, 0.324]:
+			var h := 0.003 + (0.0024 * side if z == 0.304 else 0.0)
+			filigree.append(_v(z, h, -sqrt(RECV_R * RECV_R - h * h)))
+		k.sweep(HDMesh.smooth_path(filigree, 4), HDMesh.circle_section(0.00038, 6), Vector3.UP)
 	# dovetail block under the rear sight, bolt stop on the left flank
 	_fin(k, RifleHD.BLUED)
 	k.cbox(_v(0.352, 0.0030, -0.0128), Vector3(0.0040, 0.0070, 0.020), 0.0012)
@@ -254,19 +271,6 @@ static func _bottom_metal(k: HDMesh) -> void:
 	k.set_wear(0.35)
 	k.sweep(loop, HDMesh.rect_section(0.0110, 0.0030, 0.0009), Vector3.RIGHT)
 	k.set_wear(wear)
-	# detachable box magazine in front of the guard
-	k.bevel_wear = 0.7
-	_fin(k, RifleHD.BLUED_SATIN)
-	k.extrude(PackedVector2Array([
-		Vector2(0.4320, -0.0300), Vector2(0.4620, -0.0300), Vector2(0.4635, -0.0600), Vector2(0.4655, -0.0690),
-		Vector2(0.4305, -0.0690), Vector2(0.4310, -0.0600)]), _side_frame(), -0.0078, 0.0078, 0.0017)
-	_fin(k, RifleHD.STEEL_DARK)
-	k.cbox(_v(0.4480, -0.0713, 0.0), Vector3(0.0188, 0.0044, 0.0390), 0.0014)
-	# cartridge count slots on both flanks
-	_fin(k, RifleHD.VOID)
-	for sx: float in [-1.0, 1.0]:
-		for y: float in [-0.0400, -0.0470, -0.0540]:
-			k.cbox(_v(0.4465, y, sx * 0.0079), Vector3(0.0005, 0.0036, 0.0090), 0.0)
 	k.bevel_wear = 0.85
 	# trigger blade
 	_fin(k, RifleHD.STEEL)
@@ -278,7 +282,30 @@ static func _bottom_metal(k: HDMesh) -> void:
 	k.sweep(blade, HDMesh.rect_section(0.0054, 0.0032, 0.0009), Vector3.RIGHT, widths)
 
 
-# --- bolt (rotates about the bore axis and slides back) --------------------------------------------
+static func _magazine(k: HDMesh, stripe: Color) -> void:
+	# detachable box magazine in front of the guard
+	k.bevel_wear = 0.7
+	_fin(k, RifleHD.BLUED_SATIN)
+	k.extrude(PackedVector2Array([
+		Vector2(0.4320, -0.0300), Vector2(0.4620, -0.0300), Vector2(0.4635, -0.0600), Vector2(0.4655, -0.0690),
+		Vector2(0.4305, -0.0690), Vector2(0.4310, -0.0600)]), _side_frame(), -0.0078, 0.0078, 0.0017)
+	_fin(k, RifleHD.STEEL_DARK)
+	k.cbox(_v(0.4480, -0.0713, 0.0), Vector3(0.0188, 0.0044, 0.0390), 0.0014)
+	_fin(k, [stripe, 0.0, 0.40])
+	k.cbox(_v(0.4480, -0.065, 0.0), Vector3(0.0174, 0.0025, 0.036), 0.00055)
+	# cartridge count slots on both flanks
+	_fin(k, RifleHD.VOID)
+	for sx: float in [-1.0, 1.0]:
+		for y: float in [-0.0400, -0.0470, -0.0540]:
+			k.cbox(_v(0.4465, y, sx * 0.0079), Vector3(0.0005, 0.0036, 0.0090), 0.0)
+	# Slim framing catches light and separates the box visually from the stock.
+	_fin(k, RifleHD.STEEL_DARK)
+	for sx: float in [-1.0, 1.0]:
+		for s: float in [0.434, 0.460]:
+			k.cbox(_v(s, -0.051, sx * 0.0080), Vector3(0.0008, 0.026, 0.0010), 0.0003)
+
+
+# --- fixed metal details -------------------------------------------------------------------------
 
 static func _bolt_parts(k: HDMesh) -> void:
 	k.bevel_wear = 0.0

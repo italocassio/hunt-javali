@@ -20,6 +20,18 @@ Os executáveis de Windows e Linux são de arquivo único (o `.pck` vem embutido
 No Linux, se o arquivo perder a permissão de execução: `chmod +x CacadaAoJavali.x86_64`.
 O Windows pode mostrar o aviso do SmartScreen, porque o executável não é assinado: "Mais informações" → "Executar assim mesmo".
 
+### Horda solo
+
+No menu principal, escolha **Horda solo**, selecione o nível e clique em **Iniciar horda**.
+Você joga offline em Mato Grosso. Defenda o milho do celeiro até a última onda.
+Se você cair ou o milho acabar, a partida termina.
+
+- **Nível 1** tem 8 ondas e munição infinita.
+- **Nível 2** tem 10 ondas, munição limitada, caixas de reabastecimento e um chefão na última onda.
+
+Os abates rendem dinheiro. Na vitória, o bônus depende do milho preservado.
+A Horda mantém o progresso dos contratos separado. Use **Repetir horda** para voltar ao mesmo nível.
+
 ## Compilar
 
 Requisitos: Godot 4.7.2 com os export templates 4.7.2 instalados (Editor → Gerenciar Modelos de Exportação).

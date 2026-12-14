@@ -230,6 +230,7 @@ func setup(request: HuntRequest, world: HuntWorld) -> void:
 		weapon.dry_fired.connect(_on_weapon_dry_fired.bind(weapon))
 		weapon.cycle_started.connect(_on_weapon_cycle.bind(weapon))
 		weapon.reload_started.connect(_on_weapon_reload_started.bind(weapon))
+		weapon.round_loaded.connect(_on_round_loaded.bind(weapon))
 		weapon.reload_finished.connect(_on_weapon_reload_finished.bind(weapon))
 		weapon.reload_cancelled.connect(_on_weapon_reload_cancelled.bind(weapon))
 		_weapons.append(weapon)
@@ -318,6 +319,7 @@ func _read_settings() -> void:
 	_touch_sens = _setting_float("touch_sensitivity", 1.0)
 	var inv: Variant = Profile.get_setting("invert_y")
 	_invert_y = bool(inv) if inv != null else false
+	_holder.left_handed = Profile.get_setting("left_handed") == true
 
 
 func _setting_float(key: String, fallback: float) -> float:
@@ -326,7 +328,7 @@ func _setting_float(key: String, fallback: float) -> float:
 
 
 func _on_settings_changed(key: String, _value: Variant) -> void:
-	if key in ["mouse_sensitivity", "touch_sensitivity", "invert_y"]:
+	if key in ["mouse_sensitivity", "touch_sensitivity", "invert_y", "left_handed"]:
 		_read_settings()
 
 
@@ -667,7 +669,11 @@ func set_knife_equipped(on: bool) -> bool:
 		return false   # held by a predator: the knife cannot go back on the belt until he is free (4.3)
 	if on and not _can_equip_knife():
 		return false
-	return _knife.set_equipped(on)
+	if not _knife.set_equipped(on):
+		return false
+	if on:
+		_holster_weapon()
+	return true
 
 
 ## The `knife` action (X / the Faca button): knife in the hand, or back to the weapon that was in the hand.
@@ -1138,6 +1144,8 @@ func _pump_discrete_input(delta: float) -> void:
 		_select_weapon(3)
 	if Input.is_action_just_pressed(&"weapon_5"):
 		_select_weapon(4)
+	if Input.is_action_just_pressed(&"weapon_6"):
+		_select_weapon(5)
 	if Input.is_action_just_pressed(&"weapon_swap"):
 		_select_weapon((_slot + 1) % maxi(_weapons.size(), 1))
 	if Input.is_action_just_pressed(&"knife"):
@@ -1195,7 +1203,7 @@ func _update_aim(delta: float) -> void:
 
 
 func _can_aim() -> bool:
-	return not _items_busy()
+	return not _items_busy() and not is_reloading()
 
 
 func _items_busy() -> bool:
@@ -1453,24 +1461,27 @@ func _try_knife() -> bool:
 	return _knife.swing(_camera, [get_rid()], get_parent())
 
 
-## The swing begins: it cancels the reload in progress and drops any buffered shot. The weapon view is
-## hidden by _update_aim for as long as the knife is in the hand, and comes back without a draw when it goes away.
-func _on_knife_swing_started(_duration_s: float) -> void:
+## Free both hands and cancel pending automatic reloads as well as the current animation.
+func _holster_weapon() -> void:
 	var w: Weapon = _weapon()
 	if w != null:
-		w.cancel_reload()
+		w.holster()
+	_fire_buffer = 0.0
+
+
+func _on_knife_swing_started(_duration_s: float) -> void:
 	_fire_buffer = 0.0
 	_note_held_knife_swing()   # held by a predator: the swing is also the way out (4.3)
 
 
 func _start_reload() -> void:
 	var w: Weapon = _weapon()
-	if w == null or not _alive or _reviving or _held or _items_busy() or _switch_left > 0.0 or is_knife_equipped():
+	if w == null or not _alive or _reviving or _held or _items_busy() or is_binocular_view() or _switch_left > 0.0 or is_knife_equipped():
 		return
 	w.start_reload()
 
 
-## weapon_1..weapon_5 / weapon_swap (on touch, a tap on a weapon card). With the knife in the hand it goes back to
+## weapon_1..weapon_6 / weapon_swap (on touch, a tap on a weapon card). With the knife in the hand it goes back to
 ## the belt first (0.9.9), so asking for the weapon already in the hand is how the hunter drops the knife.
 func _select_weapon(slot: int) -> void:
 	if slot < 0 or slot >= _weapons.size() or not _alive or _reviving or _items_busy() or is_knife_swinging():
@@ -1481,8 +1492,7 @@ func _select_weapon(slot: int) -> void:
 		return
 	if slot == _slot:
 		return
-	_weapon().holster()
-	_holder.stop_reload()
+	_holster_weapon()
 	_slot = slot
 	_holder.select(slot)
 	_holder.play_draw(DRAW_TIME_S)
@@ -1524,12 +1534,20 @@ func _on_weapon_cycle(duration_s: float, weapon: Weapon) -> void:
 func _on_weapon_reload_started(duration_s: float, weapon: Weapon) -> void:
 	if weapon != _weapon():
 		return
-	_holder.play_reload(duration_s)
-	Sfx.play(&"reload_start")
+	var steps: int = weapon.get_reload_steps()
+	_holder.play_reload(duration_s, steps)
+	if steps == 0:
+		Sfx.play(&"reload_start")
+
+
+func _on_round_loaded(weapon: Weapon) -> void:
+	if weapon == _weapon():
+		var sound: StringName = StringName(weapon.def["insert_sfx"])
+		Sfx.play(sound, -9.0 if sound == &"reload_shell" else -5.0)
 
 
 func _on_weapon_reload_finished(weapon: Weapon) -> void:
-	if weapon == _weapon():
+	if weapon == _weapon() and weapon.def["reload_mode"] == "magazine":
 		Sfx.play(&"reload_end")
 
 
@@ -1543,10 +1561,7 @@ func _on_weapon_reload_cancelled(weapon: Weapon) -> void:
 func _on_item_use_started(_item_id: StringName, _duration_s: float) -> void:
 	if is_knife_equipped():
 		set_knife_equipped(false)
-	var w: Weapon = _weapon()
-	if w != null:
-		w.cancel_reload()
-	_fire_buffer = 0.0
+	_holster_weapon()
 
 
 ## The gesture ended (or was cut short with &""): the weapon, hidden by _update_aim meanwhile, comes back with a draw.
@@ -1569,9 +1584,7 @@ func _cancel_item_use() -> void:
 
 func _on_binoculars_changed(active: bool) -> void:
 	if active:
-		var w: Weapon = _weapon()
-		if w != null:
-			w.cancel_reload()
+		_holster_weapon()
 		_zoom_value = _items.get_binoculars_zoom()
 	else:
 		_reset_zoom()
@@ -1617,9 +1630,7 @@ func _go_down() -> void:
 	_cancel_item_use()
 	if _items != null:
 		_items.set_binoculars(false)
-	var w: Weapon = _weapon()
-	if w != null:
-		w.holster()
+	_holster_weapon()
 	if _knife != null:
 		_knife.abort_swing()
 		_knife.set_equipped(false)   # a hunter who falls comes back up with the weapon, never with the knife
@@ -1665,6 +1676,8 @@ func _update_revive(delta: float) -> void:
 	if target != _revive_target or not held or target < 0:
 		_revive_progress = 0.0
 	_revive_target = target
+	if held and target >= 0 and not _reviving:
+		_holster_weapon()
 	_reviving = held and target >= 0
 	if not _reviving:
 		return
@@ -1740,6 +1753,7 @@ func _die() -> void:
 	_bleed_left = 0.0
 	_input_enabled = false
 	_death_t = 0.0
+	_holster_weapon()
 	_death_roll_from = _camera.rotation.z if was_downed else 0.0
 	_eye_height = _head.position.y
 	_reset_revive()
@@ -1795,6 +1809,7 @@ func _on_hunt_ended(_result: HuntResult) -> void:
 	if _held:
 		set_held(false, _held_by)
 	_cancel_item_use()
+	_holster_weapon()
 	set_input_enabled(false)
 	_aim_active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

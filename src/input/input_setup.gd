@@ -3,7 +3,7 @@ extends Node
 ## (emulated touch-mouse is ignored) and tracks touch mode. See docs/arquitetura.md §4.
 
 const ACTIONS: PackedStringArray = ["move_forward", "move_back", "move_left", "move_right", "fire", "aim",
-	"zoom_in", "zoom_out", "reload", "sprint", "crouch", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "weapon_5",
+	"zoom_in", "zoom_out", "reload", "sprint", "crouch", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "weapon_5", "weapon_6",
 	"weapon_swap", "dog_command", "use_medkit", "use_corn_bait", "use_scout_drone", "use_binoculars",
 	"spectate_next", "pause", "help", "interact", "use_energy_drink", "knife"]
 ## Usable item id -> its action. The insertion order is THE order of the item slots (quickbar, touch row).
@@ -34,6 +34,7 @@ const _KEYS: Dictionary = {
 	"weapon_3": [KEY_3],
 	"weapon_4": [KEY_4],
 	"weapon_5": [KEY_5],
+	"weapon_6": [KEY_6],
 	"dog_command": [KEY_E],
 	"use_medkit": [KEY_Q],
 	"use_corn_bait": [KEY_G],

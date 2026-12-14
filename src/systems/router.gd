@@ -7,6 +7,8 @@ const ORIENTATION_TEXT: String = "Gire o aparelho para jogar na horizontal"
 
 var selected_map_id: StringName = &"mato_grosso"
 var selected_contract_index: int = 0
+## Zero selects contracts. The solo level survives preparation, shop and retry only.
+var solo_horde_level: int = 0
 var last_result: HuntResult = null
 
 var _pending_request: HuntRequest = null
@@ -26,6 +28,8 @@ func goto(scene_path: String) -> void:
 	if not ResourceLoader.exists(scene_path):
 		push_error("Router.goto: scene not found: %s" % scene_path)
 		return
+	if scene_path in [ScenePaths.MAIN_MENU, ScenePaths.MAP_SELECT, ScenePaths.LOBBY]:
+		solo_horde_level = 0
 	_update_music(scene_path)
 	get_tree().change_scene_to_file.call_deferred(scene_path)
 
@@ -58,6 +62,11 @@ func set_pending_request(request: HuntRequest) -> void:
 ## Does not consume the request.
 func get_pending_request() -> HuntRequest:
 	return _pending_request
+
+
+func prepare_solo_horde(level: int = 1) -> void:
+	solo_horde_level = level
+	goto(ScenePaths.PREPARATION)
 
 
 func start_hunt(request: HuntRequest) -> void:

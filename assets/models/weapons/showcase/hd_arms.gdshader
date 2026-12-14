@@ -3,9 +3,10 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // First-person arms (arms_hd.gd): khaki field-shirt twill, synthetic gloves, a strip of skin at the wrist.
 // One material for both arms. Vertex layout (hd_mesh.gd):
 //   COLOR.rgb albedo (sRGB)  COLOR.a baked AO  UV = (around, along) in metres on the sleeve tube
-//   UV2.x roughness          UV2.y feature (0 shirt, 1 glove, 2 glove cuff, 3 skin, 4 button) + wear/2
+//   UV2.x roughness          UV2.y feature (0 shirt, 1 glove, 2 glove cuff, 3 skin, 4 button/prop, 5 stitched seam) + wear/2
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform float fill_light = 0.0;
 uniform float twill_freq = 520.0;        // diagonal ridges per metre on the shirt
 uniform float twill_amount : hint_range(0.0, 0.5) = 0.16;
 uniform float dust_amount : hint_range(0.0, 1.0) = 0.55;
@@ -26,10 +27,12 @@ vec3 srgb_to_linear(vec3 c) {
 void fragment() {
 	vec3 base = srgb_to_linear(COLOR.rgb);
 	float ao = COLOR.a;
+	if (OUTPUT_IS_SRGB) { base = mix(base, COLOR.rgb, fill_light); }
 	float rough = UV2.x;
 	float feat = floor(UV2.y + 0.01);
 	float shirt = 1.0 - step(0.5, feat);
-	float glove = step(0.5, feat) * step(feat, 2.5);
+	float seam = step(4.5, feat);
+	float glove = step(0.5, feat) * step(feat, 2.5) + seam;
 	float skin = step(2.5, feat) * step(feat, 3.5);
 
 	// noise projected along the dominant axis of the object normal (2 fetches)
@@ -47,9 +50,16 @@ void fragment() {
 	base = mix(base, srgb_to_linear(dust_color) * 0.85, dust * 0.35);
 	rough = mix(rough, 1.0, dust * 0.5);
 
-	// glove: woven synthetic with a little sheen where it is stretched (knuckles), scuffed patches
-	base *= 1.0 + glove * ((hi.r - 0.5) * 0.35 + (lo.r - 0.5) * 0.25);
-	rough += glove * (hi.g - 0.5) * 0.25;
+	// Cross-knit glove. Use the local position on fingers, where the mesh has no fabric UVs.
+	vec2 yarn = vec2(op.x + op.z * 0.71, op.y - op.z * 0.73) * 370.0;
+	vec2 fade = vec2(1.0) - smoothstep(vec2(0.22), vec2(0.52), fwidth(yarn));
+	vec2 threads = cos(6.283185 * yarn) * fade;
+	float weave = threads.x * threads.y;
+	float stretch = smoothstep(0.64, 1.0, ao);
+	base *= 1.0 + glove * (0.16 * weave + (hi.r - 0.5) * 0.36 + (lo.r - 0.5) * 0.19);
+	base = mix(base, base * vec3(1.18, 1.20, 1.28) + vec3(0.013, 0.014, 0.011), glove);
+	base *= 1.0 - 0.38 * seam;
+	rough += glove * (0.16 * (hi.g - 0.5) - 0.09 * stretch - 0.04 * weave + 0.14 * seam);
 
 	// skin: faint warm/cool drift
 	base *= 1.0 + skin * (lo.g - 0.5) * 0.18;
@@ -57,6 +67,6 @@ void fragment() {
 
 	ALBEDO = base * mix(1.0, ao, 0.4);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(0.5, 0.25, shirt);
+	SPECULAR = 0.5 - 0.25 * shirt - 0.18 * glove;
 	AO = ao;
 }

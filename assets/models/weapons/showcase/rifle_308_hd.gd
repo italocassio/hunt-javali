@@ -11,6 +11,7 @@ const HDMesh := preload("res://assets/models/weapons/showcase/hd_mesh.gd")
 const WOOD_SHADER: Shader = preload("res://assets/models/weapons/showcase/hd_wood.gdshader")
 const HARD_SHADER: Shader = preload("res://assets/models/weapons/showcase/hd_hard.gdshader")
 const LENS_SHADER: Shader = preload("res://assets/models/weapons/showcase/hd_lens.gdshader")
+const SYNTHETIC_SHADER: Shader = preload("res://assets/models/weapons/showcase/rifle_308_synthetic.gdshader")
 
 const SURF_WOOD: int = 0
 const SURF_HARD: int = 1
@@ -33,7 +34,7 @@ const NOISE_SIZE: int = 512
 ## The broad noise channel is generated at NOISE_SIZE / NOISE_BROAD_DIV and scaled up (1 = full size: the exact
 ## original texture, about 35 ms slower).
 const NOISE_BROAD_DIV: int = 1
-const STOCK_POINTS: int = 24
+const STOCK_POINTS: int = 44
 const SCOPE_Y: float = 0.0490
 const SCOPE_SEGS: int = 18
 const RECV_R: float = 0.0172
@@ -51,6 +52,7 @@ const STEEL_DARK: Array = [Color(0.48, 0.48, 0.50), 1.0, 0.30]
 const RUBBER: Array = [Color(0.105, 0.102, 0.100), 0.0, 0.80]
 const SPACER: Array = [Color(0.86, 0.83, 0.74), 0.0, 0.50]
 const VOID: Array = [Color(0.012, 0.012, 0.012), 0.0, 0.95]
+const RECEIVER_308: Array = [Color(0.48, 0.50, 0.52), 1.0, 0.42]
 
 # stock side profile (s, y) and plan/section controls
 const TOP: Array = [[0.0, -0.0300], [0.025, -0.0295], [0.10, -0.0260], [0.175, -0.0225], [0.195, -0.0240],
@@ -70,6 +72,7 @@ const EXP_BOT: Array = [[0.0, 1.9], [0.22, 2.1], [0.265, 3.0], [0.295, 3.0], [0.
 
 static var _cache: Dictionary = {}
 static var _materials: Dictionary = {}
+static var _materials_308: Dictionary = {}
 static var _keys: Dictionary = {}
 
 var _gun: Node3D
@@ -225,7 +228,7 @@ static func _build_model() -> Dictionary:
 	occluders.create_from_faces(faces)
 	HDMesh.bake_ao(built_body, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
 	HDMesh.bake_ao(built_bolt, occluders, AO_RAYS, AO_RADIUS, 1.25, 0.12)
-	var mats: Dictionary = get_materials()
+	var mats: Dictionary = get_308_materials()
 	var body_mesh: ArrayMesh = ArrayMesh.new()
 	HDMesh.commit(built_body, body_mesh, mats)
 	var bolt_mesh: ArrayMesh = ArrayMesh.new()
@@ -261,6 +264,17 @@ static func get_materials() -> Dictionary:
 		lens.shader = LENS_SHADER
 		_materials = {SURF_WOOD: wood, SURF_HARD: hard, SURF_LENS: lens}
 	return _materials
+
+
+## Isolated finish: shared wood/hard/lens materials remain untouched for other guns.
+static func get_308_materials() -> Dictionary:
+	if _materials_308.is_empty():
+		_materials_308 = get_materials().duplicate()
+		var synthetic: ShaderMaterial = ShaderMaterial.new()
+		synthetic.shader = SYNTHETIC_SHADER
+		synthetic.set_shader_parameter(&"noise_tex", (get_materials()[SURF_WOOD] as ShaderMaterial).get_shader_parameter(&"noise_tex"))
+		_materials_308[SURF_WOOD] = synthetic
+	return _materials_308
 
 
 ## One seamless RG noise texture shared by wood and metal: R = broad fbm, G = fine fbm.
@@ -319,34 +333,31 @@ static func _stock_ring(s: float, scale: float = 1.0, at_s: float = -1.0) -> Pac
 		var y: float = ym + (top - ym if sn >= 0.0 else ym - bot) * signf(sn) * pow(absf(sn), e)
 		if c < 0.0 and cheek > 0.0:
 			x -= cheek * smoothstep(top - 0.074, top - 0.058, y) * smoothstep(0.0, 0.45, -c)
+		var panel: float = smoothstep(0.195, 0.207, s) * (1.0 - smoothstep(0.304, 0.316, s))
+		panel += smoothstep(0.557, 0.572, s) * (1.0 - smoothstep(0.757, 0.772, s))
+		x += signf(c) * 0.0011 * panel * smoothstep(0.65, 0.86, absf(c))
 		out.push_back(_v(zs, ym + (y - ym) * scale, x * scale))
 	return out
 
 
 static func _stock(k: HDMesh) -> void:
-	# recoil pad (rubber) and white-line spacer
+	# recoil pad and a dark separator
 	k.crease_deg = 50.0
 	k.bevel_wear = 0.0
 	_fin(k, RUBBER)
 	k.loft([_stock_ring(0.025, 0.93, 0.0), _stock_ring(0.025, 0.985, 0.0035), _stock_ring(0.025, 1.003, 0.008), _stock_ring(0.025, 1.003, 0.0215)], true, false)
-	_fin(k, SPACER)
+	_fin(k, BLUED_SATIN)
 	k.loft([_stock_ring(0.025, 1.003, 0.0215), _stock_ring(0.025, 1.003, 0.025)], false, false)
-	# wood
+	# synthetic shell
 	k.surface(SURF_WOOD)
 	k.paint(Color.WHITE, 0.0, 0.3)
 	var rings: Array = []
+	# Sample the curved grip and cheek rest more closely. The entire shell
+	# shares the same continuous loops, including the raised side panels.
 	var s: float = 0.025
-	while s < 0.160:
+	while s < 0.788:
 		rings.append(_stock_ring(s))
-		s += 0.0225
-	s = 0.160
-	while s < 0.356:
-		rings.append(_stock_ring(s))
-		s += 0.0098   # the grip is under the right glove: coarser rings
-	s = 0.36
-	while s < 0.785:
-		rings.append(_stock_ring(s))
-		s += 0.0305
+		s += 0.004 if s > 0.175 and s < 0.355 else 0.008
 	for t: float in [0.0, 0.35, 0.62, 0.82, 0.94, 1.0]:
 		rings.append(_stock_ring(0.79 + 0.024 * t, sqrt(1.0 - t * t * 0.97)))
 	k.crease_deg = 60.0
@@ -370,7 +381,7 @@ static func _barrel(k: HDMesh) -> void:
 
 static func _receiver(k: HDMesh) -> void:
 	k.bevel_wear = 0.9
-	_fin(k, BLUED)
+	_fin(k, RECEIVER_308)
 	# rings 2..6 of 24 = 30..105 degrees from the top toward the right: ejection port
 	var profile: Array = [
 		Vector3(0.345, 0.0095, 0), Vector3(0.345, 0.0162, 0), Vector3(0.3462, RECV_R, 0), Vector3(0.418, RECV_R, 0),
@@ -392,7 +403,7 @@ static func _receiver(k: HDMesh) -> void:
 	k.paint(Color(0.66, 0.63, 0.52), 0.0, 0.55)
 	_roll_mark(k, ".308 WIN", 0.478, 0.0042, RECV_R + 0.00012, deg_to_rad(8.0))
 	# tang behind the action, following the wrist
-	_fin(k, BLUED)
+	_fin(k, RECEIVER_308)
 	var side: Transform3D = _side_frame()
 	k.extrude(PackedVector2Array([
 		Vector2(0.2960, -0.0370), Vector2(0.346, -0.0140), Vector2(0.346, -0.0045), Vector2(0.330, -0.0092),

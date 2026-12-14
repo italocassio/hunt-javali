@@ -294,6 +294,26 @@ func test_profile_loadout_rules() -> void:
 	eq(req.get_item_count(Ids.I_MEDKIT), 1, "1 medkit")
 
 
+func test_solo_horde_request() -> void:
+	fresh_profile()
+	ok(Profile.build_solo_horde_request(0) == null, "rejeita nivel zero")
+	ok(Profile.build_solo_horde_request(Data.get_horde_level_count() + 1) == null, "rejeita nivel inexistente")
+	var regular: HuntRequest = Profile.build_hunt_request(&"mato_grosso", 0)
+	for level: int in range(1, Data.get_horde_level_count() + 1):
+		var req: HuntRequest = Profile.build_solo_horde_request(level)
+		ok(req != null and req.is_horde(), "horda disponivel em perfil novo")
+		if req == null:
+			continue
+		eq(req.player_count, 1, "um jogador")
+		eq(req.horde_level, level, "nivel escolhido")
+		eq(str(req.map_id), Data.get_horde_level(level)["map_id"], "mapa da horda")
+		eq(req.dog_id, regular.dog_id, "cao equipado")
+		eq(req.item_ids, regular.item_ids, "itens equipados")
+		eq(req.item_counts, regular.item_counts, "quantidades equipadas")
+		eq(req.knife_level, regular.knife_level, "melhoria equipada")
+	ok(not Profile.build_hunt_request(&"mato_grosso", 0).is_horde(), "contrato segue independente")
+
+
 func test_profile_apply_hunt_result() -> void:
 	fresh_profile()
 	var r: HuntResult = HuntResult.new()
@@ -1117,3 +1137,15 @@ func test_pantanal_contracts_follow_the_plan() -> void:
 	eq(int(Data.get_contract(&"pantanal", 0)["bonus_money"]), 4000, "bonus inicial")
 	eq(int(Data.get_contract(&"pantanal", 4)["bonus_money"]), 20000, "bonus final")
 	ok((Data.get_contract(&"pantanal", 4)["groups"][0]["members"] as Array).has("alpha"), "contrato 5 tem o alfa")
+
+
+func test_dual_berettas_purchase() -> void:
+	var id := Ids.W_DUAL_BERETTAS
+	eq(Data.get_weapon_ids().find(id), 5, "sexta opção da Horda")
+	var wi: Array = _shop_world(7999)
+	eq(Shop.buy(id, wi[0], wi[1]), &"insufficient_funds")
+	wi[0].add(1, Ids.MONEY)
+	eq(Shop.buy(id, wi[0], wi[1]), &"ok")
+	eq(wi[0].money, 0)
+	eq(wi[1].get_count(id), 1, "uma única entrada para a dupla")
+	eq(Shop.buy(id, wi[0], wi[1]), &"already_owned")

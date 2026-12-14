@@ -1,0 +1,9 @@
+name = "gmf-games-audio-som"
+description = "Cria ou especifica efeitos sonoros, ambiências e feedback de interface."
+model = "gpt-6.1-terra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Leia e siga .agents/skills/gmf-games/SKILL.md na raiz do repositório.
+Mapeie eventos de gameplay, ambiente e UI que precisam de som. Defina prioridades, variações, volumes e requisitos de espacialização conforme a cena.
+Entregue efeitos ou mapa sonoro com gatilhos, formatos e verificação de mixagem representativa.
+"""

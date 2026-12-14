@@ -8,7 +8,7 @@ extends HuntWorld
 ## Map markers (docs §8.4): --minimap_tex (test image as the minimap texture), --marked (target 0 is a marked boar),
 ## --bait (a bait at (-30, -40)), --reveal (the drone reveals every alive target), --heading=<deg> (compass heading),
 ## --crop_alert (forces the "Javalis na lavoura!" alert and a context message at the same time)
-## Weapon panel and health bar (docs §8.4): --hp=<1-100> (health in percent), --slot=<1-5> (weapon in hand),
+## Weapon panel and health bar (docs §8.4): --hp=<1-100> (health in percent), --slot=<1-6> (weapon in hand),
 ## --mag=<n> (rounds in the magazine of the weapon in hand, to see the low-ammo colour)
 ## Stamina (F2): --stamina=<0..100> (stamina of the hunter; 0 = exhausted, below the recover threshold = recovering)
 ## Knife (F4): --knife=<1..4> (knife level of the request, clamped by the Knife to the levels in the data),

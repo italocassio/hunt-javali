@@ -39,7 +39,12 @@ var _reload_left: float = 0.0
 var _reload_total: float = 0.0
 var _flash: MeshInstance3D = null
 var _flash_left: float = 0.0
-var _base_rotation: Vector3 = Vector3.ZERO
+## Only the local first-person visuals are mirrored. Camera, input, HUD and hit tests stay unchanged.
+var left_handed: bool = false:
+	set(value):
+		if value != left_handed:
+			left_handed = value
+			basis = basis * Basis.FLIP_X   # also update immediately while paused
 
 
 func add_view(weapon_id: StringName) -> int:
@@ -64,6 +69,7 @@ func select(index: int) -> void:
 	if index < 0 or index >= _views.size():
 		return
 	if _current >= 0:
+		stop_reload()
 		_views[_current].visible = false
 	_current = index
 	_views[_current].visible = not _hidden_by_scope
@@ -105,16 +111,19 @@ func play_cycle(duration_s: float) -> void:
 		view.play_cycle(duration_s)
 
 
-func play_reload(duration_s: float) -> void:
+func play_reload(duration_s: float, steps: int = 0) -> void:
 	var view: WeaponViewBase = get_current_view()
 	if view != null:
-		view.play_reload(duration_s)
+		view.play_reload(duration_s, steps)
 	_reload_total = duration_s
 	_reload_left = duration_s
 
 
 func stop_reload() -> void:
 	_reload_left = 0.0
+	var view: WeaponViewBase = get_current_view()
+	if view != null:
+		view.stop_reload()
 
 
 func play_draw(duration_s: float) -> void:
@@ -171,8 +180,9 @@ func _process(delta: float) -> void:
 			pos.y -= RELOAD_DIP_M * phase
 			rot_x -= deg_to_rad(RELOAD_DIP_TILT_DEG) * phase
 
-	position = pos
-	rotation = _base_rotation + Vector3(rot_x, 0.0, 0.0)
+	# Build the basis directly: assigning Euler angles would decompose a reflected scale.
+	var pose: Basis = Basis(Vector3.RIGHT, rot_x)
+	transform = Transform3D(pose * Basis.FLIP_X if left_handed else pose, pos)
 
 	if _flash_left > 0.0:
 		_flash_left -= delta

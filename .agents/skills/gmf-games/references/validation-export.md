@@ -71,6 +71,21 @@ assinatura dos parâmetros antes de interpretar números. Registrar seed e dados
 de origem; separar estimativas analíticas de simulações executadas e marcar
 cenários que atingiram o limite de tempo sem o evento esperado.
 
+## Contagem de triângulos no Godot
+
+Para cada modelo 3D novo ou remodelado, confira o
+[escopo da contagem](blender-godot-3d.md#geometria-do-modelo) no LOD 0 final.
+Registre o caminho do asset ou da cena, as malhas incluídas, o método e o
+total por modelo. **O mínimo é de 22.000 triângulos.** Um modelo com
+21.999 fica abaixo do limite.
+
+Em superfícies de triângulos independentes, divida a quantidade de índices
+por três. Para superfícies sem índices, divida a quantidade de vértices por
+três. Para outras topologias, conte os triângulos após a triangulação.
+Descarte triângulos degenerados. Repita a medição após mudanças na malha
+ou na importação. A contagem pode rodar em modo headless. Confira também
+o acabamento e o desempenho com renderização real.
+
 ## Exibição Web e modo app
 
 Quando solicitado, colocar o controle de tela cheia no shell persistente,

@@ -4,6 +4,23 @@ Use este fluxo para criar, adaptar ou revisar objetos 3D, como naves, estações
 peças modulares, itens e elementos de cenário. A função do objeto e a câmera do
 jogo orientam o nível de detalhe.
 
+## Geometria do modelo
+
+O mínimo de **22.000 triângulos** vale por modelo 3D de jogo criado ou
+remodelado, no LOD 0 importado ou gerado no Godot. Use a geometria para
+melhorar a silhueta, as curvas, os encaixes e o acabamento visível na câmera
+do jogo. Evite subdivisões sem efeito visual e faces sobrepostas.
+
+- Some uma vez as peças que formam o modelo, inclusive as móveis, na mesma
+  configuração. Exclua colisores, malhas auxiliares, variantes inativas
+  e outros níveis de detalhe.
+- Avalie separadamente os modelos independentes. Por exemplo, ao medir um
+  item em primeira pessoa, exclua as mãos e os braços do personagem.
+  Duas instâncias de um modelo de 11.000 triângulos continuam abaixo do mínimo.
+- Planeje os níveis de detalhe para distâncias maiores pelo custo observado.
+  O mínimo se aplica ao LOD 0. Mantenha também o
+  [critério de desempenho](validation-export.md#performance-observada).
+
 ## Antes de modelar
 
 - Inspecione os assets e uma cena equivalente. Confirme versões do Blender e
@@ -11,8 +28,8 @@ jogo orientam o nível de detalhe.
   importação do projeto.
 - Use o briefing e as referências aprovadas. Identifique dimensões, silhueta,
   orientação, pivô e pontos de encaixe. Defina o que é decorativo, o que colide
-  e o que precisa mover ou animar. Use o orçamento técnico do projeto e a
-  densidade de objetos na cena para decidir geometria e texturas.
+  e o que precisa mover ou animar. Confira se o orçamento do projeto comporta
+  o mínimo do LOD 0 e estime quantas instâncias aparecem juntas.
 - Preserve a autoria do asset. Registre origem, licença e atribuição de
   texturas ou componentes de terceiros quando forem usados.
 
@@ -43,12 +60,13 @@ jogo orientam o nível de detalhe.
   convexas simplificadas para objetos móveis. Para geometria estática que
   precisar de concavidades, avalie uma malha de colisão simplificada conforme
   o uso. Siga as convenções de camadas, máscaras e importação do projeto.
-- Decida LODs, tamanho de texturas e complexidade de materiais pelo custo
-  observado e pela distância de uso. Avalie o objeto em quantidade e iluminação
-  representativas quando desempenho estiver no escopo.
+- Ajuste texturas, materiais e distâncias de transição entre níveis de detalhe
+  em uma cena com iluminação e quantidade de instâncias representativas.
 
 ## Aceite da entrega
 
+- Registre a [contagem de triângulos no Godot](validation-export.md#contagem-de-triângulos-no-godot)
+  por modelo e confira a qualidade visual na distância de uso.
 - Confirme que o asset importa e instancia em uma cena representativa. Verifique
   dimensões, orientação, pivô, encaixes e colisões exigidas pelo jogo.
 - Confira materiais e texturas no renderer adotado, sob iluminação

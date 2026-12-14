@@ -69,6 +69,9 @@ informar a pendência; não afirmar que o padrão foi atingido.
   salvamento, entradas e transições afetadas foram conferidos quando aplicáveis.
 - UI, localização e acessibilidade foram verificadas nos alvos disponíveis;
   informar barreiras e plataformas ainda não testadas.
+- Cada modelo 3D novo ou remodelado atende ao
+  [mínimo de 22.000 triângulos no LOD 0](blender-godot-3d.md#geometria-do-modelo),
+  com a contagem verificada no Godot.
 - O percurso alterado mantém no mínimo 120 FPS na máquina de desenvolvimento,
   com medições de FPS mínimo, frame time máximo, percentis, memória e gargalos;
   não declarar conformidade com base só em FPS médio ou headless.

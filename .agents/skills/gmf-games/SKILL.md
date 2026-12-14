@@ -11,6 +11,14 @@ mudanças de experiência, defina comportamento e critérios antes da integraç�
 Comunique decisões em português do Brasil e respeite a voz e os idiomas do jogo
 no conteúdo entregue.
 
+## Modelos 3D de jogos
+
+Cada modelo 3D novo ou remodelado deve ter **no mínimo 22.000 polígonos**
+no nível de maior detalhe (LOD 0). Conte os triângulos da versão final no
+Godot, inclusive em modelos procedurais. Aplique o
+[critério de geometria](references/blender-godot-3d.md#geometria-do-modelo)
+e registre a contagem por modelo na validação.
+
 ## Delegação automática
 
 Ao aplicar a skill, o principal delega aos papéis pertinentes da [matriz do projeto](../../../AGENTS.md#matriz-por-skill).

@@ -149,6 +149,8 @@ func setup(slot: int, weapon_id: StringName) -> void:
 
 
 func set_weapon(weapon_id: StringName) -> void:
+	if weapon_id != _weapon:
+		stop_reload()
 	if _parts.is_empty():   # before setup: setup() picks it up
 		_weapon = weapon_id
 		return
@@ -198,6 +200,7 @@ func set_look_pitch(pitch_rad: float) -> void:
 func play_fire() -> void:
 	if _dead or _weapon == Held.BINOCULARS:
 		return
+	stop_reload()
 	_recoil = 1.0
 	_flash_t = FLASH_S
 	_flash.visible = true
@@ -206,10 +209,14 @@ func play_fire() -> void:
 
 
 func play_reload(duration_s: float) -> void:
-	if _dead:
+	if _dead or _weapon == Held.BINOCULARS:
 		return
 	_reload_d = maxf(duration_s, 0.1)
 	_reload_t = 0.0
+
+
+func stop_reload() -> void:
+	_reload_t = -1.0
 
 
 func play_hit() -> void:
@@ -225,7 +232,7 @@ func play_death(instant: bool = false) -> void:
 	_death_t = DEATH_S if instant else 0.0
 	_flash_t = 0.0
 	_flash.visible = false
-	_reload_t = -1.0
+	stop_reload()
 	_hit_t = -1.0
 	_recoil = 0.0
 	_aim_on = false

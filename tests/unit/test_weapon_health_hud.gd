@@ -1077,6 +1077,63 @@ func test_hud_a_real_shot_and_a_reload_reach_the_panel() -> void:
 	_end()
 
 
+func test_left_hand_setting_mirrors_the_view_without_moving_the_camera() -> void:
+	var hud: Hud = await _spawn()
+	if hud == null:
+		_end()
+		return
+	var player: Player = _player_of(hud)
+	var holder: WeaponHolder = player.get_weapon_holder()
+	var original: bool = Profile.get_setting("left_handed")
+	Profile.set_setting("left_handed", false)
+	var camera_pose: Transform3D = player.get_camera().global_transform
+	var anchor: Node3D = holder.get_current_view().get_ads_anchor()
+	var right: Vector3 = holder.transform * anchor.position
+	Profile.set_setting("left_handed", true)
+	var left: Vector3 = holder.transform * anchor.position
+	ok(right.x > 0.0 and left.is_equal_approx(Vector3(-right.x, right.y, right.z)), "arma à esquerda")
+	ok(player.get_camera().global_transform.is_equal_approx(camera_pose), "a câmera não muda")
+	player.bot_select_weapon(1)
+	await frames(2)
+	ok(holder.basis.determinant() < 0.0, "trocar de arma mantém a mão esquerda")
+	Profile.set_setting("left_handed", false)
+	await frames(2)
+	ok(holder.basis.determinant() > 0.0, "retorno à mão direita")
+	Profile.set_setting("left_handed", original)
+	_end()
+
+
+func test_hud_partial_reload_keeps_completed_round_on_switch() -> void:
+	var hud: Hud = await _spawn([SHOTGUN, CARBINE])
+	if hud == null:
+		_end()
+		return
+	var player: Player = _player_of(hud)
+	player.bot_set_enabled(true)
+	var panel: WeaponPanel = _panel_of(hud)
+	var bar: ProgressBar = panel.get_node("ReloadBar") as ProgressBar
+	var w: Weapon = player.get_weapon()
+	# Advance only the weapon clock by hand so the HUD sees the same partial step at any FPS.
+	w.set_process(false)
+	w.ammo_in_mag = 1
+	w.ammo_reserve = 2
+	player.bot_reload()
+	w._process(0.75)
+	await frames(2)
+	ok(bar.visible, "a barra continua durante o segundo cartucho")
+	near(bar.value, 62.5, 1.0, "progresso conta apenas os dois cartuchos disponíveis")
+	eq(panel.get_mag_text(), "2", "o HUD já mostra o primeiro cartucho")
+	eq(panel.get_reserve_text(), "| 1", "a reserva caiu em uma unidade")
+	player.bot_select_weapon(1)
+	await frames(2)
+	ok(not w.is_reloading() and not bar.visible, "a troca cancela o gesto e a barra")
+	player.bot_select_weapon(0)
+	await frames(2)
+	eq(panel.get_mag_text(), "2", "a troca conserva o cartucho confirmado")
+	eq(panel.get_reserve_text(), "| 1", "a etapa interrompida não consome reserva")
+	_end()
+
+
 func test_hud_health_follows_the_player() -> void:
 	var hud: Hud = await _spawn()
 	if hud == null:

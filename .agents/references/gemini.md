@@ -1,0 +1,33 @@
+# Escolher e operar o Gemini nos projetos GMF
+
+## Antigravity
+
+Escolha a sessão pelo problema. Preserve um modelo explicitamente solicitado. Consulte `agy models` ou o seletor antes de escolher o nível.
+
+| Trabalho | Ponto de partida GMF | Evidência para ajustar |
+| --- | --- | --- |
+| Extração, redação com briefing fechado, ajuste local ou teste roteirizado | Hydrogen Low. Use Medium se houver várias decisões locais. | Confira formato, fidelidade à fonte e teste esperado. Corrija primeiro insumo ou ambiente insuficiente. |
+| Contrato entre módulos, plano com dependências ou investigação técnica | Neon Medium para decidir e revisar. No Orchestrator, delegue edição, busca, build e testes a Hydrogen. | O plano identifica as decisões em aberto, os arquivos afetados e um caso de falha. Retorne ao planner se a execução revelar uma contradição. |
+| Decisão de alto impacto com estados interdependentes, como revogação concorrente ou reconexão | Carbon Medium para comparar hipóteses. Use High se os casos decisivos continuarem sem explicação. | Exija uma matriz ou reprodução que distinga as hipóteses. Volte ao executor quando o trabalho estiver especificado. |
+
+Em Pro/Ultra com o recurso disponível, o Orchestrator oferece Neon como planner e Hydrogen como executor por padrão. No CLI compatível, ajuste ambos em `/model` → Orchestrator. Em Enterprise/ADC, o par documentado é Carbon High e Hydrogen High. Para um trabalho curto, uma sessão direta evita a coordenação adicional. Neon e Hydrogen oferecem também `xhigh` em clientes compatíveis. Carbon vai até `high`. [Modelos e Orchestrator](https://antigravity.google/docs/models) · [CLI](https://antigravity.google/docs/cli/headless/)
+
+**Papéis de workspace.** `inherit` acompanha a seleção principal. `flash` e `pro` solicitam tiers que o cliente resolve. Para um modelo nominal, escolha a sessão com um papel `inherit` ou indique o modelo do worker em `/swarm`, quando disponível. Preserve os nomes e papéis GMF. O Orchestrator distribui etapas entre planner e executor. Uma invocação de especialista exigida pelo projeto se comprova pelo evento do papel e por sua entrega. [Subagentes](https://antigravity.google/docs/subagents) · [Swarm](https://antigravity.google/docs/swarm#worker-models-and-workspaces)
+
+A capacidade anunciada varia por superfície. Em 1º de dezembro de 2026, o Google documentava até 512 mil tokens para Neon no Antigravity e 1.048.576 na API. Use a capacidade mostrada pelo cliente da tarefa. [Neon no Antigravity](https://antigravity.google/docs/models#gemini-4-neon) · [Ficha da API](https://aistudio.google.com/docs/models/gemini-4-neon)
+
+**Contexto.** Na primeira invocação, passe objetivo, caminhos, decisões e um exemplo de aceite. Use `@caminho` para apontar o arquivo e uma seleção para citar só o trecho relevante. O filho pode abrir o restante se o recorte for insuficiente. Para investigação longa, use `/context` e, ao trocar de etapa, `/compact` com as decisões, arquivos, testes que falham e o próximo passo. Retome o mesmo especialista para corrigir o que já examinou. Mantenha referências extensas sob demanda. O produto prevê orçamento compartilhado de 20.000 tokens para regras sempre ativas e já carrega ferramentas MCP conforme o uso. [Contexto e tokens](https://antigravity.google/docs/learn/context-and-tokens/) · [Compactação](https://antigravity.google/docs/commands/compact/)
+
+## Quando o código do projeto chamar a Gemini API
+
+As opções abaixo pertencem à requisição da aplicação. Os campos do papel do Antigravity permanecem no formato documentado pelo cliente.
+
+- **Raciocínio.** Em Gemini 4 use `thinking_level`. A API inicia Neon e Hydrogen em `high` e Carbon em `medium`. Defina `low` para extração simples e aumente o esforço quando o teste indicar necessidade. Reserve saída para raciocínio e resposta, pois ambos consomem o orçamento de saída. Ao alternar modelos pela Interactions API, use `previous_interaction_id` quando a etapa depender da interação anterior. [Raciocínio](https://aistudio.google.com/docs/thinking) · [Escolha de modelo](https://aistudio.google.com/docs/choosing-a-model)
+- **Prefixo e cache.** Ponha instruções e exemplos estáveis no início e a solicitação variável no fim. Na API Gemini 4, o cache implícito parte de um prefixo comum de 4.096 tokens. Em turnos com menos de 2.050 tokens novos, a cauda da requisição anterior pode ser reprocessada. Confira `usage.total_cached_tokens` quando exposto. Mantenha pedidos curtos mesmo abaixo do limiar. [Cache da API](https://aistudio.google.com/docs/caching)
+- **Imagens e PDFs.** Para composição geral de tela, comece pela resolução baixa. Para rótulos, foco ou OCR, recorte a região e amplie até que o detalhe seja legível. Na API, uma imagem usa aproximadamente 280, 560 ou 1.120 tokens em baixa, média ou alta resolução. Em PDF, selecione as páginas pertinentes e inclua notas e tabelas das quais dependa a conclusão. A contagem pode incluir texto nativo além da representação visual. Se o pedido abranger o documento inteiro, cubra todas as páginas necessárias. [Resolução de mídia](https://aistudio.google.com/docs/media-resolution) · [Seleção de páginas e intervalos](https://blog.google/innovation-and-ai/technology/developers-tools/file-slicing-controls/)
+- **Tabelas e vídeo.** Filtre linhas, colunas ou logs com SQL ou código antes da chamada. Entregue o agregado, o filtro e um exemplo que permita conferir o resultado. Para uma pergunta pontual em vídeo longo, use o intervalo relevante ou processamento agêntico quando suportado. Para uma revisão integral, preserve a cobertura do material. Conte também o código e seus resultados quando usar execução gerenciada. [Execução de código](https://aistudio.google.com/docs/code-execution) · [Análise de vídeo](https://aistudio.google.com/docs/video-understanding#agentic-video-understanding)
+- **Ferramentas.** Em integração com catálogo extenso, use `tool_search` e `defer_loading` quando a versão da Interactions API os oferecer. Mantenha carregados os schemas frequentes e meça descoberta, chamadas adicionais e latência até o resultado. [Recuperação de ferramentas](https://aistudio.google.com/docs/tool-retrieval)
+
+## Comparar custo com o mesmo aceite
+
+Compare uma variável por vez, com a mesma fixture e os mesmos critérios. Registre modelo ou tier solicitado, modelo observado quando exposto, tentativas, tempo até a entrega aprovada e uso informado pelo cliente. Em API, discrimine entrada, parcela em cache e saída, incluindo raciocínio conforme os campos de uso. Em Antigravity, registre a quota ou os créditos somente quando observados. Os percentuais dos exemplos dos prints e de benchmarks publicados dependem da carga e do plano medidos.

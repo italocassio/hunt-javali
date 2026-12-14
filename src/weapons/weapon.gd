@@ -7,6 +7,7 @@ signal fired(shot_id: int)
 signal dry_fired()
 signal cycle_started(duration_s: float)
 signal reload_started(duration_s: float)
+signal round_loaded()
 signal reload_finished()
 signal reload_cancelled()
 signal ammo_changed()
@@ -19,6 +20,8 @@ const DRY_FIRE_INTERVAL_S: float = 0.3
 const MAX_ACTIVE_VFX: int = 6
 ## Effect lifetime multiplier before the node is freed (docs §7.10).
 const VFX_FREE_LIFETIME_MULT: float = 2.0
+## Tolerance for accumulated floating-point timer error.
+const RELOAD_TIME_EPSILON: float = 0.000001
 
 static var _next_shot_id: int = 1
 static var _active_vfx: int = 0
@@ -33,7 +36,11 @@ var infinite_reserve: bool = false
 var _cooldown_s: float = 0.0
 var _cycle_delay_left: float = -1.0
 var _reload_left: float = 0.0
+var _reload_total: float = 0.0
+var _reload_steps: int = 0
+var _reload_loaded: int = 0
 var _reloading: bool = false
+var _auto_reload_pending: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -82,8 +89,12 @@ func is_reloading() -> bool:
 func get_reload_progress() -> float:
 	if not _reloading:
 		return 0.0
-	var total: float = maxf(get_def_float("reload_s"), 0.001)
-	return clampf(1.0 - _reload_left / total, 0.0, 1.0)
+	return clampf(1.0 - _reload_left / maxf(_reload_total, 0.001), 0.0, 1.0)
+
+
+## Number of individual insertions planned for the current reload; 0 for magazines.
+func get_reload_steps() -> int:
+	return _reload_steps if _reloading else 0
 
 
 ## Half-angle of the shot cone in degrees (also drives the dynamic crosshair).
@@ -93,7 +104,7 @@ func get_spread_deg(aim_t: float, move_frac: float) -> float:
 
 
 func is_ready_to_fire() -> bool:
-	return _cooldown_s <= 0.0 and not _reloading
+	return _cooldown_s <= 0.0 and (not _reloading or (_reload_steps > 0 and ammo_in_mag > 0))
 
 
 ## Seconds until the weapon can shoot again (0 when ready).
@@ -102,33 +113,55 @@ func get_cooldown_left() -> float:
 
 
 func _process(delta: float) -> void:
+	var reload_delta: float = delta
 	if _cooldown_s > 0.0:
+		var cooldown_before: float = _cooldown_s
 		_cooldown_s = maxf(_cooldown_s - delta, 0.0)
-		if _cooldown_s == 0.0 and ammo_in_mag <= 0 and ammo_reserve > 0 and not _reloading:
-			start_reload()   # auto reload after the last round
+		if _cooldown_s == 0.0 and _auto_reload_pending:
+			_auto_reload_pending = false
+			if ammo_in_mag <= 0 and start_reload():   # auto reload after the last round
+				reload_delta = maxf(delta - cooldown_before, 0.0)
 	if _cycle_delay_left >= 0.0:
 		_cycle_delay_left -= delta
 		if _cycle_delay_left < 0.0:
 			cycle_started.emit(get_def_float("cycle_s"))
 	if _reloading:
-		_reload_left -= delta
-		if _reload_left <= 0.0:
-			_finish_reload()
+		_advance_reload(reload_delta)
+
+
+func _advance_reload(delta: float) -> void:
+	_reload_left -= delta
+	if _reload_steps > 0:
+		var elapsed: float = _reload_total - maxf(_reload_left, 0.0)
+		var step_s: float = _reload_total / float(_reload_steps)
+		var completed: int = mini(_reload_steps, floori((elapsed + RELOAD_TIME_EPSILON) / step_s))
+		while _reloading and _reload_loaded < completed:
+			ammo_in_mag += 1
+			if not infinite_reserve:
+				ammo_reserve -= 1
+			_reload_loaded += 1
+			round_loaded.emit()
+			ammo_changed.emit()
+	if _reloading and _reload_left <= RELOAD_TIME_EPSILON:
+		_finish_reload()
 
 
 ## Fires the weapon along the camera. Returns true if a shot left the barrel.
 ## aim_t: 0 hip .. 1 fully aimed. move_frac: 0..1 horizontal speed relative to walking.
 func fire(cam: Camera3D, aim_t: float, move_frac: float, exclude: Array[RID], vfx_parent: Node) -> bool:
-	if def.is_empty() or _reloading or _cooldown_s > 0.0:
+	if def.is_empty() or not is_ready_to_fire():
 		return false
+	if _reloading:
+		cancel_reload()
 	if ammo_in_mag <= 0:
 		_cooldown_s = DRY_FIRE_INTERVAL_S
 		dry_fired.emit()
-		if ammo_reserve > 0:
+		if ammo_reserve > 0 or infinite_reserve:
 			start_reload()
 		return false
 	ammo_in_mag -= 1
 	_cooldown_s = get_def_float("fire_interval_s")
+	_auto_reload_pending = ammo_in_mag <= 0
 	if get_def_float("cycle_s") > 0.0:
 		_cycle_delay_left = CYCLE_DELAY_S
 	var shot_id: int = take_shot_id(Net.get_local_slot())
@@ -148,10 +181,18 @@ func fire(cam: Camera3D, aim_t: float, move_frac: float, exclude: Array[RID], vf
 func start_reload() -> bool:
 	if _reloading or def.is_empty():
 		return false
-	if ammo_in_mag >= int(def["mag_size"]) or ammo_reserve <= 0:
+	if ammo_in_mag >= int(def["mag_size"]) or (ammo_reserve <= 0 and not infinite_reserve):
 		return false
 	_reloading = true
-	_reload_left = get_def_float("reload_s")
+	_auto_reload_pending = false
+	_reload_steps = 0
+	_reload_loaded = 0
+	_reload_total = get_def_float("reload_s")
+	if def.get("reload_mode", "magazine") == "single":
+		var missing: int = int(def["mag_size"]) - ammo_in_mag
+		_reload_steps = missing if infinite_reserve else mini(missing, ammo_reserve)
+		_reload_total *= float(_reload_steps) / float(int(def["mag_size"]))
+	_reload_left = _reload_total
 	_cycle_delay_left = -1.0
 	reload_started.emit(_reload_left)
 	return true
@@ -169,18 +210,21 @@ func cancel_reload() -> void:
 func holster() -> void:
 	cancel_reload()
 	_cycle_delay_left = -1.0
+	_auto_reload_pending = false
 
 
 func _finish_reload() -> void:
 	_reloading = false
 	_reload_left = 0.0
-	var missing: int = int(def["mag_size"]) - ammo_in_mag
-	var moved: int = mini(missing, ammo_reserve)
-	ammo_in_mag += moved
-	if not infinite_reserve:
-		ammo_reserve -= moved
+	if _reload_steps == 0:
+		var missing: int = int(def["mag_size"]) - ammo_in_mag
+		var moved: int = missing if infinite_reserve else mini(missing, ammo_reserve)
+		ammo_in_mag += moved
+		if not infinite_reserve:
+			ammo_reserve -= moved
 	reload_finished.emit()
-	ammo_changed.emit()
+	if _reload_steps == 0:
+		ammo_changed.emit()
 
 
 func _spread_direction(basis: Basis, half_angle_rad: float) -> Vector3:

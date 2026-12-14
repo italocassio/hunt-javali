@@ -16,6 +16,8 @@ const SYNTH_RADIUS_M: float = 3.0
 const T_CROUCH_S: float = 0.6
 const T_AIM_S: float = 1.2
 const T_FIRE_S: float = 1.8
+const T_RELOAD_S: float = 2.7
+const T_RELOAD_END_S: float = 3.2
 const T_STOP_S: float = 3.0
 const T_CHECK_S: float = 4.3          # 1.3 s after stopping: "1 s still" plus the interpolation delay
 const T_DEATH_S: float = 4.6
@@ -138,10 +140,16 @@ func _run_script() -> void:
 		_synth_seq = (_synth_seq + 1) & 0xFF
 	if _once("synth_fire2", T_FIRE_S + 0.5):
 		_synth_seq = (_synth_seq + 1) & 0xFF
-	if _once("reload", T_FIRE_S + 0.9):
+	if _once("reload", T_RELOAD_S):
 		_synth_flags |= NetCodec.HF_RELOAD
-	if _once("reload_end", T_FIRE_S + 1.1):
+	if _once("reload_end", T_RELOAD_END_S):
 		_synth_flags &= ~NetCodec.HF_RELOAD
+	if _once("reload_pose", T_RELOAD_END_S + 0.09):
+		check(_remote2.is_reloading() and _remote2.get_visual().get("_pose_key") == "reload",
+			"remote2 shows the reload pose while HF_RELOAD is set")
+	if _once("reload_pose_end", T_RELOAD_END_S + 0.4):
+		check(not _remote2.is_reloading() and _remote2.get_visual().get("_pose_key") == "low",
+			"remote2 lowers the gun once HF_RELOAD clears, before nominal reload duration")
 	if _once("hurt", T_FIRE_S + 1.2):
 		_synth_health = SYNTH_HEALTH_AFTER_HIT
 	if _once("stop", T_STOP_S):

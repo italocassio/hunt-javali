@@ -151,7 +151,7 @@ static var _material: ShaderMaterial = null
 ## `gun_bounds` = bounding box of those triangles (gun space); computed from them when empty.
 static func get_arms(id: StringName, occluders: PackedVector3Array = PackedVector3Array(), gun_bounds: AABB = AABB()) -> Dictionary:
 	if not _cache.has(id):
-		_cache[id] = build(SPECS[id], occluders, gun_bounds)
+		_cache[id] = build(SPECS[id], occluders, gun_bounds, id)
 	return _cache[id]
 
 
@@ -164,7 +164,7 @@ static func get_material() -> ShaderMaterial:
 	return _material
 
 
-static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector3Array(), gun_bounds: AABB = AABB()) -> Dictionary:
+static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector3Array(), gun_bounds: AABB = AABB(), id: StringName = &"") -> Dictionary:
 	var t0: int = Time.get_ticks_msec()
 	var o: Vector3 = spec["origin"]
 	var right: HDMesh = HDMesh.new()
@@ -194,8 +194,34 @@ static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector
 	HDMesh.commit(built_r, mesh_r, mats)
 	var mesh_l: ArrayMesh = ArrayMesh.new()
 	HDMesh.commit(built_l, mesh_l, mats)
+	# A cached alternative keeps the visual token attached to the glove without
+	# another draw node or a per-frame mesh allocation.
+	var mesh_feed: ArrayMesh = mesh_l
+	if id != &"carbine_22":
+		var token: HDMesh = HDMesh.new()
+		token.xf = Transform3D(Basis.IDENTITY, o)
+		token.surface(0)
+		token.paint(Color(0.82, 0.08, 0.045) if id == &"shotgun_12" else Color(0.92, 0.63, 0.12), 0.0, 0.38, 0.0, 4)
+		var c: Vector3 = (spec["fore"] as Vector3) + Vector3(-0.012, 0.012, 0.025)
+		token.lathe([Vector3(-0.021, 0.0, 0), Vector3(-0.021, 0.006, 0), Vector3(0.014, 0.006, 0)], 8, c, Vector3.FORWARD)
+		token.paint(Color(0.72, 0.53, 0.25) if id == &"shotgun_12" else Color(0.56, 0.42, 0.25), 0.0, 0.42, 0.0, 4)
+		token.lathe([Vector3(0.014, 0.006, 0), Vector3(0.021, 0.006, 0), Vector3(0.021, 0.0, 0)], 8, c, Vector3.FORWARD)
+		var built_feed: Dictionary = built_l.duplicate(true)
+		var dest: Dictionary = built_feed["surfaces"][0]
+		var detail: Dictionary = token.build()["surfaces"][0]
+		var offset: int = (dest["pos"] as PackedVector3Array).size()
+		for key: String in ["pos", "nrm", "uv", "uv2", "col", "conc"]:
+			var values = dest[key]
+			values.append_array(detail[key])
+			dest[key] = values
+		var indices: PackedInt32Array = dest["idx"]
+		for index: int in detail["idx"]:
+			indices.append(index + offset)
+		dest["idx"] = indices
+		mesh_feed = ArrayMesh.new()
+		HDMesh.commit(built_feed, mesh_feed, mats)
 	return {
-		"right": mesh_r, "left": mesh_l,
+		"right": mesh_r, "left": mesh_l, "left_feed": mesh_feed,
 		"triangles": right.triangle_count() + left.triangle_count(),
 		"right_tris": right.triangle_count(), "left_tris": left.triangle_count(),
 		"right_hand": (spec["grip"] as Vector3) + o, "left_hand": (spec["fore"] as Vector3) + o,
@@ -453,9 +479,9 @@ const KNOB_GRAB: Vector3 = Vector3(-0.004, -0.0185, 0.0255)
 ## Arm transforms of a bolt gun for the current animation state: [RightArm, LeftArm] (parent = Gun).
 ## `cycle_t` / `reload_t` are normalised 0..1 (negative = not playing). `knob_now` = bolt knob in Gun
 ## space right now (Mover transform * arms["knob_gun"]). Bolt cycle: the right fist leaves the grip, rides
-## the knob up, back, forward and down, and returns. Reload: the right fist holds the open bolt while the
-## left hand leaves the fore-end, drops to the magazine, pulls it down, brings it back and returns.
-static func bolt_pose(arms: Dictionary, cycle_t: float, reload_t: float, knob_now: Vector3) -> Array[Transform3D]:
+## the knob up, back, forward and down, and returns. During reload the right fist holds the bolt
+## while the left hand performs either individual feed pulses or a magazine swap.
+static func bolt_pose(arms: Dictionary, cycle_t: float, reload_t: float, knob_now: Vector3, feeds: int = 0) -> Array[Transform3D]:
 	var w_r: float = 0.0
 	if cycle_t >= 0.0:
 		w_r = smoothstep(0.0, 0.14, cycle_t) * (1.0 - smoothstep(0.86, 1.0, cycle_t))
@@ -464,7 +490,7 @@ static func bolt_pose(arms: Dictionary, cycle_t: float, reload_t: float, knob_no
 	# pivot at the elbows (just outside the view): the forearm tilts toward the target instead of
 	# translating with the hand, the way a real forearm does
 	var r: Transform3D = reach(arms["right_elbow"], arms["right_hand"], knob_now + KNOB_GRAB, w_r, 0.6 * w_r)
-	return [r, mag_reach(arms, reload_t)]
+	return [r, feed_reach(arms, reload_t, feeds) if feeds > 0 else mag_reach(arms, reload_t)]
 
 
 ## LeftArm transform of a magazine swap (`reload_t` 0..1, negative = at rest on the fore-end): the hand leaves
@@ -478,15 +504,20 @@ static func mag_reach(arms: Dictionary, reload_t: float) -> Transform3D:
 	return reach(arms["left_elbow"], arms["left_hand"], target, w_l)
 
 
-## Pump gun: [RightArm, LeftArm]. The right fist stays on the grip. Cycle: the left hand rides the fore-end
-## (`pump_z` = the Mover's travel toward the shooter). Reload: the left hand leaves the fore-end for the
-## loading port and pushes `feeds` shells in from below, one dip per shell.
-static func pump_pose(arms: Dictionary, pump_z: float, reload_t: float, feeds: int = 4) -> Array[Transform3D]:
+## Each pulse finishes at the corresponding unit confirmation time. The outer envelope
+## keeps the arm in the loading pose between pulses and blends in and out once.
+static func feed_reach(arms: Dictionary, reload_t: float, feeds: int) -> Transform3D:
+	if reload_t < 0.0 or feeds <= 0:
+		return Transform3D.IDENTITY
+	var w: float = smoothstep(0.0, 0.12, reload_t) * (1.0 - smoothstep(0.88, 1.0, reload_t))
+	var dip: float = 0.5 - 0.5 * cos(TAU * reload_t * float(feeds))
+	var target: Vector3 = (arms["mag"] as Vector3) + Vector3(-0.004, -0.075 * dip, 0.012 * dip)
+	return reach(arms["left_elbow"], arms["left_hand"], target, w)
+
+
+## Pump gun: the left hand follows the fore-end during a cycle or pulses during reload.
+static func pump_pose(arms: Dictionary, pump_z: float, reload_t: float, feeds: int = 1) -> Array[Transform3D]:
 	var l: Transform3D = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, pump_z))
 	if reload_t >= 0.0:
-		var w_l: float = smoothstep(0.04, 0.18, reload_t) * (1.0 - smoothstep(0.84, 0.98, reload_t))
-		var f: float = clampf((reload_t - 0.18) / 0.64, 0.0, 1.0) * float(feeds)
-		var dip: float = 0.5 - 0.5 * cos(fposmod(f, 1.0) * TAU) if f < float(feeds) else 0.0
-		var target: Vector3 = (arms["mag"] as Vector3) + Vector3(-0.004, -0.075 * dip, 0.012 * dip)
-		l = reach(arms["left_elbow"], arms["left_hand"], target, w_l)
+		l = feed_reach(arms, reload_t, maxi(feeds, 1))
 	return [Transform3D.IDENTITY, l]

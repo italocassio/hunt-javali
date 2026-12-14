@@ -960,12 +960,17 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho
 | `setup(weapon_id: StringName) -> void` | monta o modelo |
 | `play_fire() -> void` | coice (anima filhos) + clarão emissivo no Muzzle por 0,06 s |
 | `play_cycle(duration_s: float) -> void` | ferrolho/bomba/no-op (.22 e .30-06), cabe em `duration_s` |
-| `play_reload(duration_s: float) -> void` | recarga completa em `duration_s` |
+| `play_reload(duration_s: float, steps: int = 0) -> void` | duração da recarga atual e número de inserções. Zero indica uma troca de carregador |
+| `stop_reload() -> void` | encerra o gesto quando a recarga é interrompida |
 | `play_draw(duration_s: float) -> void` | sacar a arma |
 | `get_muzzle() -> Node3D` / `get_ads_anchor() -> Node3D` | já implementados na base |
 
 Quando a arma tem `scoped = true` e a mira está ≥ 95% ativa, o A **esconde** a visão e o HUD mostra a
 sobreposição de luneta (§7.9).
+
+A opção **Arma na mão esquerda** (`left_handed`, desligada por padrão) espelha o `WeaponHolder`
+local e seus filhos, incluindo a faca e os gestos de itens. A escolha fica no perfil e pode ser alterada
+durante a pausa. Câmera, mira, comandos, HUD e estado de rede mantêm a mesma orientação.
 
 ### 7.4 Props — `res://assets/models/props/<prop_id>.tscn`
 Raiz `Node3D`, sem script obrigatório, sem física. O Pacote B cria a colisão a partir do `PropSpawn`
@@ -1095,7 +1100,7 @@ Ids (quem toca entre parênteses):
 
 | Grupo | Ids |
 |---|---|
-| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `dry_fire`, `reload_start`, `reload_end`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
+| Armas (A) | `shot_22`, `shot_12`, `shot_308`, `shot_3006`, `shot_338`, `dry_fire`, `reload_start`, `reload_end`, `reload_round`, `reload_shell`, `bolt_cycle`, `pump_cycle`, `weapon_swap`, `scope_in`, `scope_out` |
 | Impactos (A) | `impact_dirt`, `impact_wood`, `impact_flesh` |
 | Jogador (A) | `step_grass`, `step_dirt`, `player_hurt`, `player_heal`, `player_death`, `heartbeat`, `binocular_in`; 1.8 (jogo 0.9.10): `bandage_wrap`, `drink_gulp`, `bait_throw` (gestos de item, §7.13) |
 | HUD (A) | `hit_marker`, `kill_confirm`, `crop_alarm`, `drone_buzz` |
@@ -2416,7 +2421,9 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
 | `cycle_s` | float | s | animação de ferrolho/bomba (0 = semi) |
 | `cycle_sfx` | string | — | id Sfx do ciclo ou `""` |
 | `mag_size`, `reserve_ammo` | int | — | munição por caçada |
-| `reload_s` | float | s | recarga completa |
+| `reload_s` | float | s | tempo de recarga completa a partir do zero |
+| `reload_mode` | string | — | `magazine` para troca de carregador ou `single` para recarga por unidade |
+| `insert_sfx` | string | — | som por unidade confirmada, obrigatório no modo `single` |
 | `hip_spread_deg`, `ads_spread_deg`, `move_spread_add_deg` | float | graus | cone de dispersão (meio-ângulo) |
 | `ads_time_s` | float | s | entrar na mira |
 | `ads_zoom_min`, `ads_zoom_max` | float | x | zoom ajustável pela roda/slider; FOV = 2·atan(tan(base/2)/zoom) |
@@ -2425,6 +2432,15 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
 | `recoil_pitch_deg`, `recoil_recover_s` | float | graus, s | coice da câmera |
 | `noise_radius_m` | float | m | raio em que javalis ouvem o tiro |
 | `shot_sfx` | string | — | id Sfx |
+
+Na .22, o jogo transfere a munição de uma vez ao concluir a troca do carregador.
+Nos rifles e na 12, cada etapa dura `reload_s / mag_size` e transfere uma unidade.
+A recarga termina quando a arma enche ou a reserva acaba. A horda com reserva infinita
+mantém o mesmo ritmo sem descontar munição. A barra do HUD cobre a duração prevista para as vagas
+que podem ser preenchidas. Cada etapa concluída emite `round_loaded` e `ammo_changed`.
+O jogador pode interromper a sequência com um disparo válido ou ao guardar a arma.
+As unidades já carregadas permanecem disponíveis e a etapa incompleta não gasta munição.
+
 ```json
 {
   "version": 1,
@@ -2433,27 +2449,31 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
      "price": 0, "currency": "money", "damage": 38.0, "pellets": 1,
      "falloff_start_m": 40.0, "falloff_end_m": 120.0, "min_damage_mult": 0.4, "max_range_m": 160.0,
      "fire_interval_s": 0.35, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 10, "reserve_ammo": 50, "reload_s": 1.8,
+     "reload_mode": "magazine",
      "hip_spread_deg": 2.0, "ads_spread_deg": 0.3, "move_spread_add_deg": 1.5, "ads_time_s": 0.18,
      "ads_zoom_min": 1.5, "ads_zoom_max": 1.5, "scoped": false, "reticle_kind": 0,
      "recoil_pitch_deg": 1.0, "recoil_recover_s": 0.15, "noise_radius_m": 60.0, "shot_sfx": "shot_22"},
-    {"id": "shotgun_12", "name": "Espingarda calibre 12", "description": "Nove bagos por tiro. Devastadora de perto, inútil de longe.",
-     "price": 1800, "currency": "money", "damage": 16.0, "pellets": 9,
-     "falloff_start_m": 8.0, "falloff_end_m": 35.0, "min_damage_mult": 0.1, "max_range_m": 60.0,
-     "fire_interval_s": 0.9, "cycle_s": 0.55, "cycle_sfx": "pump_cycle", "mag_size": 5, "reserve_ammo": 30, "reload_s": 3.0,
-     "hip_spread_deg": 6.0, "ads_spread_deg": 4.5, "move_spread_add_deg": 1.0, "ads_time_s": 0.2,
+    {"id": "shotgun_12", "name": "Espingarda calibre 12", "description": "Arma de curta distância: nove bagos por tiro, devastadora até uns 15 m. Passando de 30 m, quase não machuca.",
+     "price": 4000, "currency": "money", "damage": 16.0, "pellets": 9,
+     "falloff_start_m": 14.0, "falloff_end_m": 45.0, "min_damage_mult": 0.12, "max_range_m": 70.0,
+     "fire_interval_s": 0.9, "cycle_s": 0.55, "cycle_sfx": "pump_cycle", "mag_size": 5, "reserve_ammo": 40, "reload_s": 3.0,
+     "reload_mode": "single", "insert_sfx": "reload_shell",
+     "hip_spread_deg": 5.0, "ads_spread_deg": 3.0, "move_spread_add_deg": 1.0, "ads_time_s": 0.2,
      "ads_zoom_min": 1.2, "ads_zoom_max": 1.2, "scoped": false, "reticle_kind": 0,
      "recoil_pitch_deg": 5.0, "recoil_recover_s": 0.3, "noise_radius_m": 110.0, "shot_sfx": "shot_12"},
     {"id": "rifle_308", "name": "Rifle .308 com luneta 4x", "description": "Ferrolho preciso. Derruba fêmeas e machos a distância.",
-     "price": 4500, "currency": "money", "damage": 110.0, "pellets": 1,
+     "price": 10000, "currency": "money", "damage": 110.0, "pellets": 1,
      "falloff_start_m": 120.0, "falloff_end_m": 300.0, "min_damage_mult": 0.6, "max_range_m": 360.0,
      "fire_interval_s": 1.2, "cycle_s": 0.8, "cycle_sfx": "bolt_cycle", "mag_size": 5, "reserve_ammo": 30, "reload_s": 2.5,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.0, "ads_spread_deg": 0.1, "move_spread_add_deg": 2.5, "ads_time_s": 0.3,
      "ads_zoom_min": 2.0, "ads_zoom_max": 4.0, "scoped": true, "reticle_kind": 0,
      "recoil_pitch_deg": 4.0, "recoil_recover_s": 0.35, "noise_radius_m": 140.0, "shot_sfx": "shot_308"},
     {"id": "rifle_3006", "name": "Rifle .30-06 semiautomático", "description": "Tiros rápidos para segurar o bando inteiro.",
-     "price": 9500, "currency": "money", "damage": 115.0, "pellets": 1,
+     "price": 24000, "currency": "money", "damage": 115.0, "pellets": 1,
      "falloff_start_m": 120.0, "falloff_end_m": 300.0, "min_damage_mult": 0.6, "max_range_m": 360.0,
      "fire_interval_s": 0.45, "cycle_s": 0.0, "cycle_sfx": "", "mag_size": 5, "reserve_ammo": 40, "reload_s": 2.6,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.0, "ads_spread_deg": 0.2, "move_spread_add_deg": 2.5, "ads_time_s": 0.3,
      "ads_zoom_min": 2.0, "ads_zoom_max": 4.0, "scoped": true, "reticle_kind": 0,
      "recoil_pitch_deg": 3.5, "recoil_recover_s": 0.25, "noise_radius_m": 150.0, "shot_sfx": "shot_3006"},
@@ -2461,6 +2481,7 @@ de densidade variável é checado pelo `minimap_selftest` (B), não pelo `Data`.
      "price": 300, "currency": "gold", "damage": 180.0, "pellets": 1,
      "falloff_start_m": 200.0, "falloff_end_m": 400.0, "min_damage_mult": 0.7, "max_range_m": 400.0,
      "fire_interval_s": 1.4, "cycle_s": 0.9, "cycle_sfx": "bolt_cycle", "mag_size": 5, "reserve_ammo": 25, "reload_s": 2.8,
+     "reload_mode": "single", "insert_sfx": "reload_round",
      "hip_spread_deg": 3.5, "ads_spread_deg": 0.05, "move_spread_add_deg": 3.0, "ads_time_s": 0.35,
      "ads_zoom_min": 3.0, "ads_zoom_max": 8.0, "scoped": true, "reticle_kind": 1,
      "recoil_pitch_deg": 5.5, "recoil_recover_s": 0.4, "noise_radius_m": 160.0, "shot_sfx": "shot_338"}
@@ -2883,6 +2904,7 @@ Esquema (versão 2):
     "mouse_sensitivity": 1.0,
     "touch_sensitivity": 1.0,
     "invert_y": false,
+    "left_handed": false,
     "volume_master": 1.0,
     "volume_sfx": 1.0,
     "volume_ambience": 0.7,

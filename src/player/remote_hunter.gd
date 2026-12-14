@@ -317,6 +317,7 @@ func _snap_to(sample: Dictionary) -> void:
 	rotation.y = float(sample["yaw"])
 	_last_flat_pos = global_position
 	_have_last_pos = true
+	var was_reloading: bool = is_reloading()
 	_flags = int(sample["flags"])
 	_health = int(sample["health"])
 	_shot_seq = int(sample["shot_seq"])
@@ -333,6 +334,7 @@ func _snap_to(sample: Dictionary) -> void:
 		_visual.set_locomotion(_speed)
 		if not is_alive():
 			_play_death(true)
+		_sync_reload(was_reloading, true)
 		_refresh_name_text()
 
 
@@ -395,10 +397,7 @@ func _apply_discrete(s: Dictionary) -> void:
 		_shot_seq = seq
 		fire_events += 1
 		_on_remote_fired()
-	if (flags & NetCodec.HF_RELOAD) != 0 and (old_flags & NetCodec.HF_RELOAD) == 0:
-		reload_events += 1
-		var def: Dictionary = Data.get_weapon(get_current_weapon_id())
-		_visual.play_reload(float(def.get("reload_s", 2.0)))
+	_sync_reload((old_flags & NetCodec.HF_RELOAD) != 0)
 	if (old_flags & NetCodec.HF_ALIVE) != 0 and (flags & NetCodec.HF_ALIVE) == 0:
 		_play_death(false)
 	if (old_flags & NetCodec.HF_DOWNED) != (flags & NetCodec.HF_DOWNED):
@@ -410,6 +409,16 @@ func _sync_weapon() -> void:
 	if wanted != _shown_weapon:
 		_shown_weapon = wanted
 		_visual.set_weapon(wanted)
+
+
+func _sync_reload(was_reloading: bool, snap: bool = false) -> void:
+	if not is_reloading() or not is_alive() or _shown_weapon == &"" or (_flags & NetCodec.HF_AWAY) != 0:
+		_visual.stop_reload()
+	elif snap or not was_reloading:
+		if not was_reloading:
+			reload_events += 1
+		var def: Dictionary = Data.get_weapon(_shown_weapon)
+		_visual.play_reload(float(def.get("reload_s", 2.0)))
 
 
 func _on_remote_fired() -> void:

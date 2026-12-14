@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: Dictionary = {
 	"mouse_sensitivity": 1.0,
 	"touch_sensitivity": 1.0,
 	"invert_y": false,
+	"left_handed": false,
 	"volume_master": 1.0,
 	"volume_sfx": 1.0,
 	"volume_ambience": 0.7,
@@ -250,7 +251,7 @@ static func sanitize_setting(key: String, value: Variant) -> Variant:
 		"touch_controls", "battery_saver":
 			if value is String and TOUCH_VALUES.has(value):
 				return value
-		"invert_y", "show_fps":
+		"invert_y", "left_handed", "show_fps":
 			if value is bool:
 				return value
 		"player_name":

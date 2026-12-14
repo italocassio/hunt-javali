@@ -58,6 +58,7 @@ var _cycle_t: float = -1.0
 var _cycle_d: float = 0.0
 var _reload_t: float = -1.0
 var _reload_d: float = 0.0
+var _reload_steps: int = 0
 var _draw_t: float = -1.0
 var _draw_d: float = 0.0
 var _time: float = 0.0
@@ -291,9 +292,17 @@ func play_cycle(duration_s: float) -> void:
 	_cycle_t = 0.0
 
 
-func play_reload(duration_s: float) -> void:
-	_reload_d = maxf(duration_s, 0.1)
+func play_reload(duration_s: float, steps: int = 0) -> void:
+	_cycle_t = -1.0
+	_reload_d = maxf(duration_s, 0.001)
+	_reload_steps = maxi(steps, 0)
 	_reload_t = 0.0
+
+
+func stop_reload() -> void:
+	_reload_t = -1.0
+	if is_instance_valid(_gun):
+		_apply_pose(0.0)
 
 
 func play_draw(duration_s: float) -> void:
@@ -392,9 +401,8 @@ func _apply_pose(_delta: float) -> void:
 	_pose_arms(cycle_n, reload_n, m_off.z)
 
 
-## RightArm / LeftArm for the current state (Gun space): bolt guns work the bolt knob with the right fist and swap
-## the magazine with the left hand, the pump rides the fore-end and feeds the loading port, the semi swaps the
-## magazine only.
+## RightArm / LeftArm in Gun space. Unit reloads share one pulse per feed;
+## a zero-step reload uses the single magazine-swap gesture.
 func _pose_arms(cycle_n: float, reload_n: float, mover_z: float) -> void:
 	if _arms.is_empty():
 		return
@@ -402,13 +410,19 @@ func _pose_arms(cycle_n: float, reload_n: float, mover_z: float) -> void:
 	match _kind:
 		&"bolt":
 			var knob_now: Vector3 = _mover.transform * (_arms["knob_gun"] as Vector3)
-			xf = ArmsHD.bolt_pose(_arms, cycle_n, reload_n, knob_now)
+			xf = ArmsHD.bolt_pose(_arms, cycle_n, reload_n, knob_now, _reload_steps)
 		&"pump":
-			xf = ArmsHD.pump_pose(_arms, mover_z, reload_n)
+			xf = ArmsHD.pump_pose(_arms, mover_z, reload_n, _reload_steps)
 		_:
-			xf = [Transform3D.IDENTITY, ArmsHD.mag_reach(_arms, reload_n)]
+			xf = [Transform3D.IDENTITY, ArmsHD.feed_reach(_arms, reload_n, _reload_steps) if _reload_steps > 0 else ArmsHD.mag_reach(_arms, reload_n)]
 	_rarm.transform = xf[0]
 	_larm.transform = xf[1]
+	# Show a token on the outward portion of each individual feed gesture.
+	var phase: float = fposmod(reload_n * float(_reload_steps), 1.0)
+	var feed_visible: bool = reload_n >= 0.0 and _reload_steps > 0 and phase > 0.12 and phase < 0.72
+	var wanted: Mesh = _arms["left_feed"] if feed_visible else _arms["left"]
+	if _larm.mesh != wanted:
+		_larm.mesh = wanted
 
 
 ## 0 -> 1 -> 0 with a quick rack and a slightly slower return.

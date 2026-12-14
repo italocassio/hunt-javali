@@ -16,7 +16,11 @@ func play_cycle(_duration_s: float) -> void:
 	pass
 
 
-func play_reload(_duration_s: float) -> void:
+func play_reload(_duration_s: float, _steps: int = 0) -> void:
+	pass
+
+
+func stop_reload() -> void:
 	pass
 
 

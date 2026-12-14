@@ -72,7 +72,7 @@ const FLORA_BUILD_INFO_MS: float = 200.0
 const FLORA_MAP_ID: StringName = &"mato_grosso"
 
 const SFX_IDS: Array[StringName] = [
-	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"dry_fire", &"reload_start", &"reload_end",
+	&"shot_22", &"shot_12", &"shot_308", &"shot_3006", &"shot_338", &"dry_fire", &"reload_start", &"reload_end", &"reload_round", &"reload_shell",
 	&"bolt_cycle", &"pump_cycle", &"weapon_swap", &"scope_in", &"scope_out",
 	&"impact_dirt", &"impact_wood", &"impact_flesh",
 	&"step_grass", &"step_dirt", &"player_hurt", &"player_heal", &"player_death", &"heartbeat", &"binocular_in",

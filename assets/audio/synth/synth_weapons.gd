@@ -14,7 +14,7 @@ const IDS: Array[StringName] = [&"dry_fire", &"reload_start", &"reload_end", &"b
 
 ## Ids synthesized on first use only, when the recorded file is missing (all of them have an MP3), see build_lazy().
 const LAZY_IDS: Array[StringName] = [&"breath_tired", &"energy_drink", &"knife_swing", &"bandage_wrap", &"drink_gulp",
-	&"bait_throw"]
+	&"bait_throw", &"reload_round", &"reload_shell"]
 
 
 static func build_lazy(id: StringName) -> AudioStreamWAV:
@@ -25,6 +25,8 @@ static func build_lazy(id: StringName) -> AudioStreamWAV:
 		&"bandage_wrap": return _bandage_wrap()
 		&"drink_gulp": return _drink_gulp()
 		&"bait_throw": return _bait_throw()
+		&"reload_round": return _click_pair(0.12, 0.0, 0.035, 2400.0, 0.5)
+		&"reload_shell": return _click_pair(0.15, 0.0, 0.05, 950.0, 0.7)
 	return null
 
 

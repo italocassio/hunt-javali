@@ -319,6 +319,14 @@ func _validate() -> void:
 			_require_fields(entry, ["name", "description", "price", "currency"], id)
 			if not ["money", "gold"].has(str(entry.get("currency", ""))):
 				_errors.append("Data: '%s' has invalid currency" % id)
+			if key == "weapons":
+				var mode: String = str(entry.get("reload_mode", ""))
+				if mode not in ["magazine", "single"]:
+					_errors.append("Data: '%s' has invalid reload_mode" % id)
+				if mode == "single" and str(entry.get("insert_sfx", "")).is_empty():
+					_errors.append("Data: '%s' lacks insert_sfx" % id)
+				if float(entry.get("reload_s", 0)) <= 0.0 or int(entry.get("mag_size", 0)) <= 0:
+					_errors.append("Data: '%s' needs positive reload_s and mag_size" % id)
 			if float(entry.get("price", -1)) < 0.0:
 				_errors.append("Data: '%s' has negative price" % id)
 	for entry: Variant in _raw["equipment"].get("items", []):

@@ -59,6 +59,10 @@ func play_reload(_duration_s: float) -> void:
 	pass
 
 
+func stop_reload() -> void:
+	pass
+
+
 func play_hit() -> void:   # flinch when damaged
 	pass
 

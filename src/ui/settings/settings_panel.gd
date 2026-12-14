@@ -59,6 +59,7 @@ func _ready() -> void:
 	list.add_child(_option_row("quality", "Qualidade gráfica", QUALITY_OPTIONS, "Vale a partir da próxima caçada."))
 	list.add_child(_option_row("touch_controls", "Controles de toque", TOUCH_OPTIONS, ""))
 	list.add_child(_check_row("invert_y", "Inverter o eixo vertical da mira"))
+	list.add_child(_check_row("left_handed", "Arma na mão esquerda"))
 	list.add_child(_check_row("show_fps", "Mostrar quadros por segundo"))
 	list.add_child(_battery_row())
 

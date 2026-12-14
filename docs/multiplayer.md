@@ -1205,6 +1205,7 @@ estáticos `make_hit_zones`, `basis_for`, `charge_hits` (§6.3); `HuntController
 | `weapon` mudou / `HF_UNARMED` | `set_weapon(id)` / `set_weapon(&"")` |
 | `shot_seq` mudou | `play_fire()` + `Sfx.play_3d(shot_sfx, get_muzzle().global_position)` |
 | `HF_RELOAD` subiu | `play_reload(Data.get_weapon(id)["reload_s"])` |
+| `HF_RELOAD` baixou | `stop_reload()` encerra o gesto, inclusive em recargas parciais ou interrompidas |
 | `health` caiu | `play_hit()` |
 | `HF_ALIVE` caiu | `play_death()` |
 

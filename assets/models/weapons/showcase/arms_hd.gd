@@ -19,15 +19,16 @@ const Rifle3006HD := preload("res://assets/models/weapons/showcase/rifle_3006_hd
 const Rifle338HD := preload("res://assets/models/weapons/showcase/rifle_338_hd.gd")
 const SHADER: Shader = preload("res://assets/models/weapons/showcase/hd_arms.gdshader")
 
-const RING_POINTS: int = 12
-const FINGER_SIDES: int = 6
+const RING_POINTS: int = 16
+const FINGER_SIDES: int = 12
 const AO_RAYS: int = 6
 const AO_RADIUS: float = 0.05
 
-# brushes: [albedo sRGB, roughness, feature]   feature: 0 shirt twill, 1 glove, 2 glove cuff, 3 skin, 4 button
+# brushes: [albedo sRGB, roughness, feature]   feature: 0 shirt twill, 1 glove, 2 glove cuff, 3 skin, 4 button, 5 glove seam
 const SHIRT: Array = [Color(0.50, 0.49, 0.36), 0.92, 0]
 const SHIRT_CUFF: Array = [Color(0.45, 0.44, 0.32), 0.90, 0]
 const GLOVE: Array = [Color(0.34, 0.33, 0.24), 0.72, 1]
+const GLOVE_SEAM: Array = [Color(0.20, 0.20, 0.15), 0.84, 5]
 const GLOVE_CUFF: Array = [Color(0.105, 0.105, 0.100), 0.88, 2]
 const SKIN: Array = [Color(0.56, 0.45, 0.38), 0.55, 3]
 const BUTTON: Array = [Color(0.30, 0.25, 0.18), 0.40, 4]
@@ -202,10 +203,10 @@ static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector
 		token.xf = Transform3D(Basis.IDENTITY, o)
 		token.surface(0)
 		token.paint(Color(0.82, 0.08, 0.045) if id == &"shotgun_12" else Color(0.92, 0.63, 0.12), 0.0, 0.38, 0.0, 4)
-		var c: Vector3 = (spec["fore"] as Vector3) + Vector3(-0.012, 0.012, 0.025)
-		token.lathe([Vector3(-0.021, 0.0, 0), Vector3(-0.021, 0.006, 0), Vector3(0.014, 0.006, 0)], 8, c, Vector3.FORWARD)
+		var c: Vector3 = (spec["fore"] as Vector3) + Vector3(-0.023, 0.010, 0.011)
+		token.lathe([Vector3(-0.021, 0.0, 0), Vector3(-0.021, 0.006, 0), Vector3(0.014, 0.006, 0)], 16, c, Vector3.FORWARD)
 		token.paint(Color(0.72, 0.53, 0.25) if id == &"shotgun_12" else Color(0.56, 0.42, 0.25), 0.0, 0.42, 0.0, 4)
-		token.lathe([Vector3(0.014, 0.006, 0), Vector3(0.021, 0.006, 0), Vector3(0.021, 0.0, 0)], 8, c, Vector3.FORWARD)
+		token.lathe([Vector3(0.014, 0.006, 0), Vector3(0.021, 0.006, 0), Vector3(0.021, 0.0, 0)], 16, c, Vector3.FORWARD)
 		var built_feed: Dictionary = built_l.duplicate(true)
 		var dest: Dictionary = built_feed["surfaces"][0]
 		var detail: Dictionary = token.build()["surfaces"][0]
@@ -266,14 +267,14 @@ static func _right_arm(k: HDMesh, spec: Dictionary) -> void:
 	var half: Vector2 = spec["grip_half"]
 	var fr: Transform3D = Transform3D(Basis(e0, e1, a), g)
 	var o: Vector3 = spec["origin"]
-	var wrist: Vector3 = g + e0 * 0.046 - e1 * 0.058 + a * 0.006
+	var wrist: Vector3 = g + e0 * 0.047 - e1 * 0.063 + a * 0.006
 	var elbow: Vector3 = (spec["r_elbow"] as Vector3) - o
 	var shoulder: Vector3 = (spec["r_shoulder"] as Vector3) - o
 	var palm: Array = [
-		[_wrap(fr, half, 32.0, 0.010, 0.012), 0.039, 0.010],
-		[_wrap(fr, half, -5.0, 0.008, 0.015), 0.042, 0.013],
-		[_wrap(fr, half, -42.0, 0.002, 0.018), 0.039, 0.016],
-		[(_wrap(fr, half, -42.0, 0.002, 0.018) + wrist) * 0.5 + e0 * 0.005, 0.034, 0.019],
+		[_wrap(fr, half, 32.0, 0.006, 0.012), 0.034, 0.010],
+		[fr * Vector3(0.031, -0.004, 0.004), 0.040, 0.013],
+		[fr * Vector3(0.033, -0.023, 0.002), 0.038, 0.016],
+		[fr * Vector3(0.038, -0.040, 0.004), 0.035, 0.020],
 	]
 	_arm_tube(k, palm, wrist, elbow, shoulder, a, 1.0)
 	# fingers wrap the front strap and end on the left flank
@@ -286,11 +287,16 @@ static func _right_arm(k: HDMesh, spec: Dictionary) -> void:
 		for key: Vector2 in [Vector2(26.0, r + 0.008), Vector2(72.0, r + 0.001), Vector2(122.0, r), Vector2(166.0, r * 0.96), Vector2(f[2], r * 0.9)]:
 			pts.append(_wrap(fr, half, key.x, h + (key.x - 26.0) * 0.00002, key.y))
 		_finger(k, pts, r, a)
-	# inside of the fist (hidden in the grip): fills the hole when the hand lets go to work the bolt
-	_filler(k, Basis(e0, e1, a), g + a * 0.012, Vector3(0.016, 0.020, 0.028), o)
-	# index along the right side of the guard to the trigger blade, thumb over the wrist of the stock
+	# A padded thumb base joins the side of the palm, not the hollow inside the grip.
+	var thumb: Array = (spec["thumb_r"] as Array).duplicate()
+	_thumb_pad(k, palm[2][0], thumb[1], e0, o)
+	# Bend toward the centre of the grasp without folding the last joint back.
+	thumb[2] = (thumb[2] as Vector3).lerp(g, 0.06)
+	thumb[3] = (thumb[3] as Vector3).lerp(g, 0.15)
+	thumb[4] = (thumb[4] as Vector3).lerp(g, 0.29) + Vector3(-0.004, -0.003, -0.006)
+	thumb.push_front((palm[2][0] as Vector3).lerp(thumb[0], 0.35))
 	_finger(k, spec["trigger"], 0.0092, Vector3.UP)
-	_finger(k, spec["thumb_r"], 0.0105, Vector3.FORWARD)
+	_finger(k, thumb, 0.0108, Vector3.RIGHT)
 
 
 static func _left_arm(k: HDMesh, spec: Dictionary) -> void:
@@ -306,9 +312,9 @@ static func _left_arm(k: HDMesh, spec: Dictionary) -> void:
 	var shoulder: Vector3 = (spec["l_shoulder"] as Vector3) - o
 	var palm: Array = [
 		[_wrap(fr, half, 35.0, 0.003, 0.012), 0.039, 0.010],
-		[_wrap(fr, half, -5.0, 0.003, 0.015), 0.042, 0.013],
-		[_wrap(fr, half, -42.0, 0.000, 0.018), 0.039, 0.016],
-		[(_wrap(fr, half, -42.0, 0.0, 0.018) + wrist) * 0.5 + e0 * 0.004, 0.034, 0.019],
+		[fr * Vector3(half.x + 0.013, -0.004, 0.003), 0.040, 0.013],
+		[fr * Vector3(half.x + 0.012, -0.023, 0.000), 0.038, 0.016],
+		[fr * Vector3(half.x + 0.009, -0.042, -0.005), 0.034, 0.020],
 	]
 	_arm_tube(k, palm, wrist, elbow, shoulder, a, -1.0)
 	k.surface(0)
@@ -322,18 +328,33 @@ static func _left_arm(k: HDMesh, spec: Dictionary) -> void:
 		for key: Vector2 in [Vector2(28.0, r + 0.008), Vector2(68.0, r + 0.001), Vector2(108.0, r), Vector2(145.0, r * 0.97), Vector2(f[2], r * 0.92)]:
 			pts.append(_wrap(fr, half, key.x, h, key.y))
 		_finger(k, pts, r, a)
-	_filler(k, Basis(e0, e1, a), c + a * 0.002, Vector3(0.016, 0.019, 0.034), o)
-	# thumb along the left flank, pointing at the muzzle
-	_finger(k, [_wrap(fr, half, -62.0, -0.014, 0.022), _wrap(fr, half, -90.0, 0.002, 0.012), _wrap(fr, half, -100.0, 0.022, 0.0105),
-		_wrap(fr, half, -104.0, 0.040, 0.0095)], 0.0105, Vector3.UP)
+	# The thenar pad overlaps both the palm and thumb root; the bent thumb wraps
+	# toward the fore-end instead of sticking straight forward when the arm moves.
+	var thumb_root: Vector3 = _wrap(fr, half, -62.0, -0.010, 0.017)
+	_thumb_pad(k, palm[2][0], _wrap(fr, half, -87.0, 0.000, 0.013), e0, o)
+	_finger(k, [(palm[2][0] as Vector3).lerp(thumb_root, 0.3), thumb_root,
+		_wrap(fr, half, -87.0, 0.000, 0.013), _wrap(fr, half, -112.0, 0.010, 0.010),
+		_wrap(fr, half, -142.0, 0.018, 0.006)], 0.010, Vector3.FORWARD)
 
 
-## Glove-coloured ellipsoid in the hole of a closed hand (frame basis = the hand's wrap frame).
-static func _filler(k: HDMesh, basis: Basis, center: Vector3, radii: Vector3, origin: Vector3) -> void:
+## Soft elongated thenar pad embedded in the palm and the first thumb joint.
+static func _thumb_pad(k: HDMesh, palm_point: Vector3, thumb_point: Vector3, outward: Vector3, origin: Vector3) -> void:
+	var axis: Vector3 = (thumb_point - palm_point).normalized()
+	var side: Vector3 = (outward - axis * outward.dot(axis)).normalized()
+	if side.length_squared() < 0.0001:
+		side = axis.cross(Vector3.UP).normalized()
+	var third: Vector3 = side.cross(axis).normalized()
+	var basis: Basis = Basis(side, axis, third)
+	var half_len: float = maxf(palm_point.distance_to(thumb_point) * 0.75, 0.022)
+	_filler(k, basis, palm_point.lerp(thumb_point, 0.48), Vector3(0.016, half_len, 0.016), origin, 18, 12)
+
+
+## Closed fists on the knife and handheld items use a simpler internal pad.
+static func _filler(k: HDMesh, basis: Basis, center: Vector3, radii: Vector3, origin: Vector3, segments: int = 8, rings: int = 5) -> void:
 	var keep: Transform3D = k.xf
-	k.xf = Transform3D(Basis.IDENTITY, origin) * Transform3D(basis, center)
+	k.xf = Transform3D(basis, origin + center)
 	_paint(k, GLOVE)
-	k.sphere(Vector3.ZERO, radii, 8, 5)
+	k.sphere(Vector3.ZERO, radii, segments, rings)
 	k.xf = keep
 
 
@@ -343,13 +364,19 @@ static func _paint(k: HDMesh, brush: Array, wear: float = 0.0) -> void:
 
 ## Palm + wrist + glove cuff + skin + shirt cuff + sleeve, one smooth tube from the knuckles to the
 ## shoulder. `palm` = [[point, half width, half thickness], ...] from the knuckles to the wrist.
-static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, shoulder: Vector3, width_axis: Vector3, side: float) -> void:
+static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, shoulder: Vector3, width_axis: Vector3, side: float, points: int = RING_POINTS) -> void:
 	var fdir: Vector3 = (elbow - wrist).normalized()
 	# [point, half width, half thickness, brush, folds]
 	var keys: Array = []
-	for p: Array in palm:
+	for i in palm.size():
+		var p: Array = palm[i]
 		keys.append([p[0], p[1], p[2], GLOVE, 0.0])
-	keys.append([wrist, 0.028, 0.020, GLOVE, 0.0])
+		if i < palm.size() - 1:
+			var before: Vector3 = palm[maxi(i - 1, 0)][0]
+			var after: Vector3 = palm[mini(i + 2, palm.size() - 1)][0]
+			var mid: Vector3 = (p[0] as Vector3).cubic_interpolate(palm[i + 1][0], before, after, 0.5)
+			keys.append([mid, lerpf(p[1], palm[i + 1][1], 0.5), lerpf(p[2], palm[i + 1][2], 0.5), GLOVE, 0.0])
+	keys.append([wrist, 0.030, 0.023, GLOVE, 0.0])
 	keys.append([wrist + fdir * 0.020, 0.029, 0.021, GLOVE, 0.0])
 	keys.append([wrist + fdir * 0.032, 0.031, 0.0235, GLOVE_CUFF, 0.0])
 	keys.append([wrist + fdir * 0.034, 0.027, 0.020, SKIN, 0.0])
@@ -370,12 +397,18 @@ static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, sh
 	keys.append([elbow, 0.050, 0.040, SHIRT, 0.09])
 	keys.append([shoulder, 0.056, 0.048, SHIRT, 0.0])
 	var n: int = keys.size()
-	# tangents (central differences; repeated points borrow their neighbour's direction)
+	# Spread the wrist turn along the heel of the palm. Abrupt changes of
+	# tangent between nearby rings can fold the inside of the glove over itself.
+	var wrist_index: int = palm.size() * 2 - 1
+	var palm_dir: Vector3 = (wrist - (palm[0][0] as Vector3)).normalized()
 	var tans: Array[Vector3] = []
 	for i in n:
 		var prev: Vector3 = keys[maxi(i - 1, 0)][0]
 		var next: Vector3 = keys[mini(i + 1, n - 1)][0]
 		var t: Vector3 = next - prev
+		if i <= wrist_index + 1:
+			var blend: float = smoothstep(0.025, 0.105, (keys[i][0] as Vector3).distance_to(palm[0][0]))
+			t = palm_dir.slerp(fdir, blend)
 		if t.length_squared() < 1e-10:
 			t = fdir
 		tans.append(t.normalized())
@@ -396,10 +429,10 @@ static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, sh
 		var w: float = keys[i][1]
 		var d: float = keys[i][2]
 		var fold: float = keys[i][4]
-		var exp_n: float = 2.6 if i < palm.size() else 2.0
+		var exp_n: float = 2.2 if i < wrist_index else 2.0
 		var ring: PackedVector3Array = PackedVector3Array()
-		for j in RING_POINTS:
-			var ang: float = TAU * float(j) / float(RING_POINTS)
+		for j in points:
+			var ang: float = TAU * float(j) / float(points)
 			var cs: float = cos(ang)
 			var sn: float = sin(ang)
 			var x: float = w * signf(cs) * pow(absf(cs), 2.0 / exp_n)
@@ -414,17 +447,19 @@ static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, sh
 	k.surface(0)
 	k.begin_part()
 	# knuckle end: rounded cap
+	k.crease_deg = 82.0
 	_paint(k, GLOVE)
 	var cap: PackedVector3Array = PackedVector3Array()
 	var tip: Vector3 = centers[0] - tans[0] * 0.008
 	for q: Vector3 in rings[0]:
 		cap.push_back(centers[0] + (q - centers[0]) * 0.72 - tans[0] * 0.006)
 	_skin(k, [cap, rings[0]], [centers[0] - tans[0] * 0.006, centers[0]], PackedFloat32Array([0.0, 0.006]), PackedFloat32Array([perim[0], perim[0]]))
-	for q in RING_POINTS:
-		k.tri(tip, cap[q], cap[(q + 1) % RING_POINTS], -tans[0])
+	for q in points:
+		k.tri(tip, cap[q], cap[(q + 1) % points], -tans[0])
 	for i in n - 1:
 		_paint(k, keys[i + 1][3])
 		_skin(k, [rings[i], rings[i + 1]], [centers[i], centers[i + 1]], along.slice(i, i + 2), perim.slice(i, i + 2))
+	k.crease_deg = 50.0
 	# cuff button on the outer side of the shirt cuff
 	_paint(k, BUTTON)
 	var bi: int = 0
@@ -433,7 +468,7 @@ static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, sh
 			bi = i
 	var bc: Vector3 = (centers[bi] + centers[bi - 1]) * 0.5
 	var bring: PackedVector3Array = rings[bi]
-	var bdir: Vector3 = (bring[RING_POINTS >> 2] - centers[bi]).normalized()
+	var bdir: Vector3 = (bring[points >> 2] - centers[bi]).normalized()
 	k.sphere(bc + bdir * (0.027 + 0.002), Vector3(0.004, 0.004, 0.004), 6, 4)
 
 
@@ -442,11 +477,12 @@ static func _skin(k: HDMesh, rings: Array, centers: Array, along: PackedFloat32A
 	for i in rings.size() - 1:
 		var ra: PackedVector3Array = rings[i]
 		var rb: PackedVector3Array = rings[i + 1]
+		var points: int = ra.size()
 		var cmid: Vector3 = ((centers[i] as Vector3) + (centers[i + 1] as Vector3)) * 0.5
-		for j in RING_POINTS:
-			var jn: int = (j + 1) % RING_POINTS
-			var fa: float = float(j) / float(RING_POINTS)
-			var fb: float = float(j + 1) / float(RING_POINTS)
+		for j in points:
+			var jn: int = (j + 1) % points
+			var fa: float = float(j) / float(points)
+			var fb: float = float(j + 1) / float(points)
 			var mid: Vector3 = (ra[j] + ra[jn] + rb[j] + rb[jn]) * 0.25
 			var out: Vector3 = mid - cmid
 			if out.length_squared() < 1e-12:
@@ -456,19 +492,44 @@ static func _skin(k: HDMesh, rings: Array, centers: Array, along: PackedFloat32A
 				Vector2(fb * perim[i + 1], along[i + 1]), Vector2(fa * perim[i + 1], along[i + 1]))
 
 
-## Gloved finger: tube through `pts` (smoothed), tapering, rounded tip.
-static func _finger(k: HDMesh, pts: Array, radius: float, right_ref: Vector3) -> void:
-	var path: Array = HDMesh.smooth_path(pts, 2)
+## Rounded padded glove finger with a broad root, tapered tip and raised stitched seam.
+## The root overlaps the palm; extra tip rings produce a hemisphere instead of a flat fan.
+static func _finger(k: HDMesh, pts: Array, radius: float, right_ref: Vector3, compact: bool = false) -> void:
+	# Two-handed consumables share the pose with fewer samples and no piping.
+	var path: Array = HDMesh.smooth_path(pts, 2 if compact else 3)
 	var n: int = path.size()
 	var last: Vector3 = path[n - 1]
 	var dir: Vector3 = (last - (path[n - 2] as Vector3)).normalized()
-	path.append(last + dir * radius * 0.55)
 	var scales: PackedFloat32Array = PackedFloat32Array()
 	for i in n:
-		scales.push_back(lerpf(1.0, 0.86, float(i) / float(n - 1)))
-	scales.push_back(0.5)
-	k.crease_deg = 70.0
-	k.sweep(path, HDMesh.circle_section(radius, FINGER_SIDES), right_ref, scales)
+		var u: float = float(i) / float(n - 1)
+		var joint: float = exp(-pow((u - 0.45) * 11.0, 2.0)) + exp(-pow((u - 0.78) * 12.0, 2.0))
+		scales.push_back(lerpf(1.14, 0.82, u) + 0.065 * joint)
+	# Rounded end built from several progressively smaller rings.
+	var tip: Array = [Vector2(0.22, 0.81), Vector2(0.39, 0.66), Vector2(0.51, 0.43), Vector2(0.57, 0.10)]
+	if compact:
+		tip = [Vector2(0.35, 0.68), Vector2(0.56, 0.22)]
+	for cap: Vector2 in tip:
+		path.append(last + dir * radius * cap.x)
+		scales.push_back(cap.y)
+	k.crease_deg = 80.0
+	k.sweep(path, HDMesh.circle_section(radius, 8 if compact else FINGER_SIDES), right_ref, scales)
+	if compact:
+		k.crease_deg = 50.0
+		return
+	# Follow the outward side of the finger with a narrow stitched piping, ending before the tip.
+	var seam: Array = []
+	for i in range(1, n - 2):
+		var tangent: Vector3 = ((path[i + 1] as Vector3) - (path[i - 1] as Vector3)).normalized()
+		var outward: Vector3 = right_ref - tangent * right_ref.dot(tangent)
+		if outward.length_squared() < 0.000001:
+			outward = tangent.cross(Vector3.FORWARD)
+		if outward.length_squared() < 0.000001:
+			outward = tangent.cross(Vector3.UP)
+		seam.append((path[i] as Vector3) + outward.normalized() * radius * (scales[i] * 0.98))
+	_paint(k, GLOVE_SEAM)
+	k.sweep(seam, HDMesh.circle_section(0.00065, 4), right_ref)
+	_paint(k, GLOVE)
 	k.crease_deg = 50.0
 
 

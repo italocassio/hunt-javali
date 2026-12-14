@@ -949,10 +949,13 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338` (caminho
   - `Muzzle` (`Marker3D`) na boca do cano, -Z para fora. Origem dos efeitos visuais; **o raio do tiro sai da câmera**, não do Muzzle.
   - `AdsAnchor` (`Marker3D`) no ponto da linha de mira (alça/massa ou centro da ocular). Na mira, o A move a
     raiz para `Vector3(-AdsAnchor.position.x, -AdsAnchor.position.y, 0.0)`.
-- Inclui braços (manga cáqui, mãos de pele). Comprimento: .22 ≈ 0,95 m; 12 ≈ 1,0 m; rifles ≈ 1,1 m; luneta
+- Inclui braços (manga cáqui, mãos com luvas). Comprimento: .22 ≈ 0,95 m; 12 ≈ 1,0 m; rifles ≈ 1,1 m; luneta
   visível no .308/.30-06/.338.
-- Orçamento: ≤ 12 000 triângulos com braços; ≤ 4 `MeshInstance3D`; ≤ 4 materiais; texturas procedurais
-  ≤ 1024 px; `cast_shadow = OFF`; sem luz no flash.
+- Em primeira pessoa, a 12, a .308 e a .30-06 usam de 16 001 a 24 000 triângulos cada, somando
+  `Gun/Body` e `Gun/Mover`. A .22 e a .338 usam até 10 000 cada. Os dois braços com luvas têm
+  orçamento próprio de até 12 000 triângulos no total. A terceira pessoa usa malhas simplificadas.
+- A cena completa mantém até 4 `MeshInstance3D` e 4 materiais, com texturas procedurais de até 1024 px,
+  `cast_shadow = OFF` e sem luz no flash.
 - API:
 
 | Método | Contrato |

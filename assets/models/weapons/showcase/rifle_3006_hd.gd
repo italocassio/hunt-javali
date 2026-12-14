@@ -1,5 +1,5 @@
 extends "res://assets/models/weapons/showcase/hd_view.gd"
-## HD .30-06 semi-automatic hunting rifle: reddish walnut with a full-length fore-end ("telha"), long round receiver
+## HD .30-06 semi-automatic hunting rifle: dark walnut with a full-length fore-end ("telha"), long round receiver
 ## with a small operating handle on the right (the Mover, static: this gun has no bolt cycle), detachable box
 ## magazine hanging below the action, gas tube under the barrel, medium scope. No arms (weapon_view.gd adds them).
 ## Same gun space as rifle_308_hd.gd: s = distance forward from the butt plate (z = -s), y up from the bore
@@ -31,21 +31,21 @@ const SCOPE_R: float = 0.0145
 const SCOPE_BELL_R: float = 0.0265
 const RAIL_TOP: float = 0.0250
 const ADS_S: float = 0.231             # in front of the eye, centre of the ocular
-const STOCK_POINTS: int = 22
+const STOCK_POINTS: int = 48
 const RECV_R: float = 0.0185
 const AO_RAYS: int = 10
 const AO_RADIUS: float = 0.045
-const STOCK_END: float = 0.72
+const STOCK_END: float = 0.94
 
 const TOP: Array = [[0.0, -0.0300], [0.025, -0.0295], [0.10, -0.0255], [0.18, -0.0225], [0.20, -0.0245],
 	[0.22, -0.0320], [0.24, -0.0375], [0.265, -0.0385], [0.29, -0.0315], [0.31, -0.0200],
-	[0.33, -0.0100], [0.36, -0.0050], [0.40, -0.0030], [0.60, -0.0010], [0.72, -0.0010]]
+	[0.33, -0.0100], [0.36, -0.0050], [0.40, -0.0030], [0.60, -0.0010], [0.72, -0.0010], [0.84, -0.0020], [0.94, -0.0040]]
 const BOT: Array = [[0.0, -0.157], [0.025, -0.156], [0.12, -0.126], [0.215, -0.096], [0.238, -0.092],
 	[0.250, -0.097], [0.261, -0.1070], [0.270, -0.1115], [0.292, -0.1110], [0.301, -0.1030],
 	[0.310, -0.0860], [0.320, -0.0690], [0.332, -0.0600], [0.36, -0.0575], [0.45, -0.0565],
-	[0.56, -0.0540], [0.62, -0.0525], [0.72, -0.0495]]
+	[0.56, -0.0540], [0.62, -0.0525], [0.72, -0.0480], [0.84, -0.0420], [0.94, -0.0350]]
 const WID: Array = [[0.0, 0.0205], [0.025, 0.021], [0.15, 0.0205], [0.235, 0.0175], [0.275, 0.0180],
-	[0.31, 0.0210], [0.35, 0.0245], [0.52, 0.0250], [0.60, 0.0245], [0.72, 0.0232]]
+	[0.31, 0.0210], [0.35, 0.0245], [0.52, 0.0250], [0.60, 0.0245], [0.72, 0.0232], [0.84, 0.0210], [0.94, 0.0170]]
 const WIDEST: Array = [[0.0, 0.36], [0.20, 0.38], [0.26, 0.45], [0.30, 0.40], [0.35, 0.34], [0.72, 0.36]]
 const EXP_TOP: Array = [[0.0, 2.1], [0.20, 2.0], [0.30, 2.2], [0.35, 3.4], [0.72, 3.0]]
 const EXP_BOT: Array = [[0.0, 1.9], [0.22, 2.1], [0.265, 3.0], [0.295, 3.0], [0.33, 2.8], [0.40, 3.0], [0.72, 2.6]]
@@ -103,7 +103,7 @@ static func _side_frame() -> Transform3D:
 	return Transform3D(Basis(FWD, Vector3.UP, Vector3.RIGHT), Vector3.ZERO)
 
 
-## Reddish walnut: the .308 wood shader, warmer and lighter, checkering on the grip and the fore-end.
+## Fine dark walnut, sharing only the noise texture and shader with the other wood finishes.
 static func get_materials() -> Dictionary:
 	if not _materials.is_empty():
 		return _materials
@@ -111,17 +111,20 @@ static func get_materials() -> Dictionary:
 	var wood: ShaderMaterial = ShaderMaterial.new()
 	wood.shader = (base[SURF_WOOD] as ShaderMaterial).shader
 	wood.set_shader_parameter(&"noise_tex", (base[SURF_WOOD] as ShaderMaterial).get_shader_parameter(&"noise_tex"))
-	wood.set_shader_parameter(&"col_dark", Color(0.120, 0.055, 0.028))
-	wood.set_shader_parameter(&"col_mid", Color(0.300, 0.145, 0.070))
-	wood.set_shader_parameter(&"col_light", Color(0.420, 0.235, 0.120))
-	wood.set_shader_parameter(&"varnish_roughness", 0.34)
+	wood.set_shader_parameter(&"col_dark", Color(0.055, 0.034, 0.024))
+	wood.set_shader_parameter(&"col_mid", Color(0.155, 0.102, 0.071))
+	wood.set_shader_parameter(&"col_light", Color(0.240, 0.165, 0.112))
+	wood.set_shader_parameter(&"varnish_roughness", 0.48)
+	wood.set_shader_parameter(&"ring_freq", 28.0)
 	wood.set_shader_parameter(&"smoke_amount", 0.30)
 	wood.set_shader_parameter(&"ring_amount", 0.35)
 	wood.set_shader_parameter(&"warp_amount", 0.5)
 	wood.set_shader_parameter(&"tone_amount", 0.6)
-	wood.set_shader_parameter(&"fore_panel", Vector4(0.575, -0.0260, 0.090, 0.0125))
+	wood.set_shader_parameter(&"grip_panel", Vector4(0.0, 0.0, 0.0, 0.0))
+	wood.set_shader_parameter(&"fore_panel", Vector4(0.0, 0.0, 0.0, 0.0))
 	wood.set_shader_parameter(&"fore_angle", 0.0)
-	wood.set_shader_parameter(&"tip_plane", 0.700)
+	wood.set_shader_parameter(&"tip_plane", 9.0)
+	wood.set_shader_parameter(&"cap_plane", Vector3(9.0, 10.0, 0.0))
 	_materials = {SURF_WOOD: wood, SURF_HARD: base[SURF_HARD], SURF_LENS: base[SURF_LENS]}
 	return _materials
 
@@ -174,21 +177,19 @@ static func _stock(k: HDMesh) -> void:
 	k.paint(Color.WHITE, 0.0, 0.3)
 	var rings: Array = []
 	var s: float = 0.025
-	while s < 0.160:
-		rings.append(_ring(s))
-		s += 0.0225
-	s = 0.160
-	while s < 0.356:
-		rings.append(_ring(s))
-		s += 0.0075
-	s = 0.36
 	while s < STOCK_END - 0.01:
 		rings.append(_ring(s))
-		s += 0.04
+		s += 0.006
 	for t: float in [0.0, 0.35, 0.62, 0.82, 0.94, 1.0]:
 		rings.append(_ring(STOCK_END, sqrt(1.0 - t * t * 0.97), STOCK_END + 0.022 * t))
 	k.crease_deg = 60.0
 	k.loft(rings, false, true)
+	# Narrow, softened dark bands sit proud of the long wooden fore-end.
+	_fin(k, RifleHD.BLUED_SATIN)
+	k.bevel_wear = 0.25
+	for station: float in [0.690, 0.906]:
+		k.loft([_ring(station - 0.005, 1.002), _ring(station - 0.0035, 1.035),
+			_ring(station + 0.0035, 1.035), _ring(station + 0.005, 1.002)], false, false)
 	k.crease_deg = 50.0
 
 
@@ -217,6 +218,10 @@ static func _barrel(k: HDMesh) -> void:
 
 static func _receiver(k: HDMesh) -> void:
 	k.bevel_wear = 0.9
+	# Close the rear-facing centre so scenery cannot show through the mesh at hip level.
+	_fin(k, RifleHD.STEEL_DARK)
+	k.lathe([Vector3(0.2990, 0.0, 0), Vector3(0.2990, 0.0086, 0),
+		Vector3(0.3000, 0.0100, 0)], 24, Vector3.ZERO, FWD)
 	_fin(k, RifleHD.BLUED)
 	# ring 3 (0.402..0.478), segments 2..6 of 24 = 30..105 degrees from the top toward the right: ejection port
 	var profile: Array = [
@@ -266,9 +271,9 @@ static func _magazine(k: HDMesh) -> void:
 		Vector2(0.5465, -0.1050), Vector2(0.4630, -0.1050), Vector2(0.4600, -0.0900), Vector2(0.4600, -0.0600)]),
 		_side_frame(), -0.0100, 0.0100, 0.0016)
 	_fin(k, RifleHD.STEEL_DARK)
-	k.cbox(_v(0.5045, -0.1068, 0.0), Vector3(0.0880, 0.0062, 0.0228), 0.0020)
+	k.cbox(_v(0.5045, -0.1068, 0.0), Vector3(0.0228, 0.0062, 0.0880), 0.0020)
 	_fin(k, RifleHD.BLUED)
-	k.cbox(_v(0.5040, -0.0605, 0.0), Vector3(0.0840, 0.0090, 0.0190), 0.0012)
+	k.cbox(_v(0.5040, -0.0605, 0.0), Vector3(0.0190, 0.0090, 0.0840), 0.0012)
 	# latch tab on the front
 	_fin(k, RifleHD.STEEL)
 	k.cbox(_v(0.5450, -0.0620, 0.0), Vector3(0.0045, 0.0120, 0.0100), 0.0008)

@@ -3,8 +3,12 @@ extends "res://tests/lib/test_case.gd"
 ## triangle/mesh budgets, root transform ownership, dimensions, flora, env, vfx, audio ids, UI theme/icons.
 
 const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338"]
-## First-person weapon budget (docs/arquitetura.md section 7.3): triangles with arms, mesh nodes, unique materials.
-const WEAPON_MAX_TRIS: int = 12000
+## Count the model separately so a more detailed glove cannot satisfy the HD target.
+const HD_WEAPONS: Array[StringName] = [&"shotgun_12", &"rifle_308", &"rifle_3006"]
+const HD_WEAPON_MIN_TRIS: int = 16001
+const HD_WEAPON_MAX_TRIS: int = 24000
+const WEAPON_MAX_TRIS: int = 10000
+const ARMS_MAX_TRIS: int = 12000
 const WEAPON_MAX_MESHES: int = 4
 const WEAPON_MAX_MATERIALS: int = 4
 ## The first-person knife with the arm (docs/plano_faca_mochila_folego.md 1.7): tighter than the guns.
@@ -398,10 +402,15 @@ func test_weapon_views_contract() -> void:
 		_forbidden(view, "weapon_view/%s" % id)
 		var meshes: Array[MeshInstance3D] = _meshes(view)
 		ok(meshes.size() <= WEAPON_MAX_MESHES, "%s: %d MeshInstance3D (<= %d)" % [id, meshes.size(), WEAPON_MAX_MESHES])
-		var weapon_tris: int = _tree_tris(view)
-		ok(weapon_tris <= WEAPON_MAX_TRIS, "%s: %d triangulos (<= %d)" % [id, weapon_tris, WEAPON_MAX_TRIS])
+		var weapon_tris: int = _tree_tris(view.get_node("Gun/Body")) + _tree_tris(view.get_node("Gun/Mover"))
+		var arm_tris: int = _tree_tris(view) - weapon_tris
+		var limit: int = HD_WEAPON_MAX_TRIS if id in HD_WEAPONS else WEAPON_MAX_TRIS
+		if id in HD_WEAPONS:
+			ok(weapon_tris >= HD_WEAPON_MIN_TRIS, "%s: %d triangulos sem bracos (>= %d)" % [id, weapon_tris, HD_WEAPON_MIN_TRIS])
+		ok(weapon_tris <= limit, "%s: %d triangulos sem bracos (<= %d)" % [id, weapon_tris, limit])
+		ok(arm_tris <= ARMS_MAX_TRIS, "%s: %d triangulos nos bracos (<= %d)" % [id, arm_tris, ARMS_MAX_TRIS])
 		var weapon_materials: int = _unique_materials(meshes).size()
-		print("INFO weapon %s: %d MeshInstance3D, %d triangulos, %d materiais" % [id, meshes.size(), weapon_tris, weapon_materials])
+		print("INFO weapon %s: %d MeshInstance3D, %d triangulos na arma, %d nos bracos, %d materiais" % [id, meshes.size(), weapon_tris, arm_tris, weapon_materials])
 		ok(weapon_materials <= WEAPON_MAX_MATERIALS, "%s: %d materiais unicos (<= %d)" % [id, weapon_materials, WEAPON_MAX_MATERIALS])
 		for mi: MeshInstance3D in meshes:
 			eq(mi.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s: %s sem sombra" % [id, mi.name])
@@ -442,6 +451,19 @@ func _unique_materials(meshes: Array[MeshInstance3D]) -> Dictionary:
 			if m != null:
 				found[m.get_instance_id()] = true
 	return found
+
+
+## The item gestures share the glove builder with the weapon models, including two-handed poses.
+func test_item_glove_budgets() -> void:
+	for id: StringName in [Ids.I_MEDKIT, Ids.I_CORN_BAIT, Ids.I_ENERGY_DRINK, Ids.I_SCOUT_DRONE]:
+		var view: Node3D = _spawn(ScenePaths.item_view(id))
+		if view == null:
+			continue
+		view.setup(id)
+		var budget: Dictionary = view.get_budget()
+		print("INFO item %s: %s" % [id, budget])
+		ok(budget.triangles > 0 and budget.triangles <= 3500, "%s: triangulos com luvas" % id)
+		ok(budget.meshes <= 3 and budget.materials <= 3, "%s: malhas e materiais" % id)
 
 
 ## docs/plano_faca_mochila_folego.md 1.7 and 2.10 (ART4, F4): the first-person knife view. Tighter than the guns:

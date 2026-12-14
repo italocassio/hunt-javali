@@ -344,7 +344,7 @@ static func _commit(k: HDMesh) -> ArrayMesh:
 
 ## Gloved right fist around a bar of half section `half` whose axis is frame.z (fingers over frame.y, palm on the
 ## frame.x side), forearm leaving along `fore` (camera space). Surface 0 = glove/sleeve. Returns the wrist point.
-static func _hand(k: HDMesh, half: Vector2, frame: Basis, fore: Vector3, origin: Vector3 = Vector3.ZERO) -> Vector3:
+static func _hand(k: HDMesh, half: Vector2, frame: Basis, fore: Vector3, origin: Vector3 = Vector3.ZERO, compact: bool = false) -> Vector3:
 	var thumb_dir: float = 1.0
 	var e0: Vector3 = frame.x
 	var e1: Vector3 = frame.y
@@ -361,7 +361,7 @@ static func _hand(k: HDMesh, half: Vector2, frame: Basis, fore: Vector3, origin:
 		[ArmsHD._wrap(fr, half, -55.0, 0.006, 0.018), 0.038, 0.016],
 		[(ArmsHD._wrap(fr, half, -55.0, 0.006, 0.018) + wrist) * 0.5, 0.034, 0.019],
 	]
-	ArmsHD._arm_tube(k, palm, wrist, elbow, shoulder, a, 1.0)
+	ArmsHD._arm_tube(k, palm, wrist, elbow, shoulder, a, 1.0, 10 if compact else ArmsHD.RING_POINTS)
 	k.surface(0)
 	ArmsHD._paint(k, ArmsHD.GLOVE)
 	for f: Array in [[-0.021, 0.0092, 192.0], [-0.003, 0.0096, 196.0], [0.015, 0.0092, 194.0], [0.032, 0.0084, 184.0]]:
@@ -370,10 +370,10 @@ static func _hand(k: HDMesh, half: Vector2, frame: Basis, fore: Vector3, origin:
 		var pts: Array = []
 		for key: Vector2 in [Vector2(14.0, r + 0.007), Vector2(60.0, r + 0.001), Vector2(110.0, r), Vector2(155.0, r * 0.96), Vector2(f[2], r * 0.9)]:
 			pts.append(ArmsHD._wrap(fr, half, key.x, h, key.y))
-		ArmsHD._finger(k, pts, r, a)
+		ArmsHD._finger(k, pts, r, a, compact)
 	ArmsHD._filler(k, frame, a * 0.004, Vector3(0.014, 0.016, 0.030), origin)
 	ArmsHD._finger(k, [ArmsHD._wrap(fr, half, 20.0, 0.030 * thumb_dir, 0.012), ArmsHD._wrap(fr, half, 55.0, 0.012 * thumb_dir, 0.0125),
-		ArmsHD._wrap(fr, half, 85.0, -0.012 * thumb_dir, 0.0125), ArmsHD._wrap(fr, half, 92.0, -0.034 * thumb_dir, 0.0115)], 0.0105, e0)
+		ArmsHD._wrap(fr, half, 85.0, -0.012 * thumb_dir, 0.0125), ArmsHD._wrap(fr, half, 92.0, -0.034 * thumb_dir, 0.0115)], 0.0105, e0, compact)
 	return wrist
 
 
@@ -459,7 +459,7 @@ static func _build_drone() -> Dictionary:
 	var half: Vector2 = Vector2(0.017, 0.017)
 	var origin: Vector3 = Vector3(0.080, -0.060, 0.0)
 	k.xf = Transform3D(Basis.IDENTITY, origin)
-	_hand(k, half, frame, Vector3(0.40, -0.35, 0.85), origin)
+	_hand(k, half, frame, Vector3(0.40, -0.35, 0.85), origin, true)
 	var built: Dictionary = k.build()
 	# left hand: mirror of the right one, as surface 1 (same glove material)
 	_mirrored(built, 0, 2)
@@ -508,7 +508,7 @@ static func _build_medkit() -> Dictionary:
 	# left fist (built as a right one, then mirrored): fist around a vertical bar, forearm to the lower left
 	var lk: HDMesh = HDMesh.new()
 	var lframe: Basis = _frame(Vector3.UP, Vector3(0.0, 0.0, -1.0))
-	var wrist_design: Vector3 = _hand(lk, Vector2(0.020, 0.020), lframe, LEFT_FORE)
+	var wrist_design: Vector3 = _hand(lk, Vector2(0.020, 0.020), lframe, LEFT_FORE, Vector3.ZERO, true)
 	var lbuilt: Dictionary = lk.build()
 	_mirrored(lbuilt, 0, 0)
 	var left: ArrayMesh = ArrayMesh.new()
@@ -520,7 +520,7 @@ static func _build_medkit() -> Dictionary:
 	# right fist holding the roll, roll axis along the forearm, orbiting it
 	var rframe: Basis = _frame(axis, u_dir)
 	var rk: HDMesh = HDMesh.new()
-	_hand(rk, Vector2(0.034, 0.034), rframe, RIGHT_FORE)
+	_hand(rk, Vector2(0.034, 0.034), rframe, RIGHT_FORE, Vector3.ZERO, true)
 	rk.surface(1)
 	_paint(rk, Color(0.92, 0.90, 0.80), 0.9, PM.F_PLASTER)
 	var ra: Vector3 = rframe.z

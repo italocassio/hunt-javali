@@ -294,6 +294,26 @@ func test_profile_loadout_rules() -> void:
 	eq(req.get_item_count(Ids.I_MEDKIT), 1, "1 medkit")
 
 
+func test_solo_horde_request() -> void:
+	fresh_profile()
+	ok(Profile.build_solo_horde_request(0) == null, "rejeita nivel zero")
+	ok(Profile.build_solo_horde_request(Data.get_horde_level_count() + 1) == null, "rejeita nivel inexistente")
+	var regular: HuntRequest = Profile.build_hunt_request(&"mato_grosso", 0)
+	for level: int in range(1, Data.get_horde_level_count() + 1):
+		var req: HuntRequest = Profile.build_solo_horde_request(level)
+		ok(req != null and req.is_horde(), "horda disponivel em perfil novo")
+		if req == null:
+			continue
+		eq(req.player_count, 1, "um jogador")
+		eq(req.horde_level, level, "nivel escolhido")
+		eq(str(req.map_id), Data.get_horde_level(level)["map_id"], "mapa da horda")
+		eq(req.dog_id, regular.dog_id, "cao equipado")
+		eq(req.item_ids, regular.item_ids, "itens equipados")
+		eq(req.item_counts, regular.item_counts, "quantidades equipadas")
+		eq(req.knife_level, regular.knife_level, "melhoria equipada")
+	ok(not Profile.build_hunt_request(&"mato_grosso", 0).is_horde(), "contrato segue independente")
+
+
 func test_profile_apply_hunt_result() -> void:
 	fresh_profile()
 	var r: HuntResult = HuntResult.new()

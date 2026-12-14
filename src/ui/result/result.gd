@@ -65,6 +65,8 @@ func _ready() -> void:
 		title = TITLES.get(_result.outcome, title)
 		if _result.is_horde():
 			title = HORDE_TITLES.get(_result.outcome, title)
+			if _is_solo_horde() and _result.outcome == HuntResult.Outcome.DEFEAT_DEATH:
+				title = "Você caiu"
 	var page: Dictionary = UiKit.build_page(self, title, true, ScenePaths.MENU_BACKGROUND, UiKit.VEIL_STRONG_ALPHA)
 	_style_title(page["title"])
 	var body: VBoxContainer = page["body"]
@@ -151,6 +153,10 @@ func _horde_map_name() -> String:
 
 func _is_network() -> bool:
 	return _result != null and (_result.player_count > 1 or not _result.scoreboard.is_empty())
+
+
+func _is_solo_horde() -> bool:
+	return _is_horde() and not _is_network() and not _in_room() and _result.outcome != HuntResult.Outcome.DISCONNECTED
 
 
 func _build_scoreboard_card() -> Control:
@@ -448,12 +454,13 @@ func _build_footer(footer: HBoxContainer) -> void:
 	UiKit.mark(menu, self, "MenuButton")
 	footer.add_child(menu)
 	menu.pressed.connect(_on_menu)
-	var retry: Button = UiKit.button("Caçar de novo" if victory else "Tentar de novo", "SecondaryButton", UiKit.MIN_TOUCH_PX, &"retry")
+	var retry_text: String = "Caçar de novo" if victory else "Tentar de novo"
+	var retry: Button = UiKit.button("Repetir horda" if _is_solo_horde() else retry_text, "SecondaryButton", UiKit.MIN_TOUCH_PX, &"retry")
 	retry.custom_minimum_size.x = 240
 	UiKit.mark(retry, self, "RetryButton")
 	footer.add_child(retry)
 	retry.pressed.connect(_on_retry)
-	retry.visible = not _in_room() and not _is_horde()
+	retry.visible = _is_solo_horde() or (not _in_room() and not _is_horde())
 	footer.add_child(UiKit.spacer())
 	var cont: Button = UiKit.button("Voltar à sala" if _in_room() else "Continuar para a loja", "PrimaryButton", 80, &"back" if _in_room() else &"next")
 	cont.custom_minimum_size.x = 360
@@ -470,6 +477,9 @@ func _on_menu() -> void:
 
 
 func _on_retry() -> void:
+	if _is_solo_horde():
+		Router.prepare_solo_horde(_horde_level())
+		return
 	if _result != null:
 		Router.selected_map_id = _result.map_id
 		Router.selected_contract_index = _result.contract_index
@@ -480,7 +490,9 @@ func _on_continue() -> void:
 	if _in_room():
 		Router.goto(ScenePaths.LOBBY)
 		return
-	if _result != null:
+	if _is_solo_horde():
+		Router.solo_horde_level = _horde_level()
+	elif _result != null and not _is_horde():
 		Router.selected_map_id = _result.map_id
 		# After a win the next hunt is the next contract (if there is one).
 		var next: int = _result.contract_index + (1 if _result.is_victory() else 0)
@@ -512,6 +524,8 @@ func _progress_text() -> String:
 	if _is_horde():
 		if _result.is_victory():
 			return ""
+		if _is_solo_horde() and _result.outcome == HuntResult.Outcome.DEFEAT_CROP:
+			return "Seus abates foram pagos. Fique perto do celeiro e use a ceva de milho para afastar parte da horda."
 		return HORDE_TIPS.get(_result.outcome, TIPS.get(_result.outcome, ""))
 	if _result.is_victory() and not _result.counts_for_progression:
 		return NO_PROGRESS_TEXT

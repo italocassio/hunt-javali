@@ -86,14 +86,13 @@ WebRTC não fechar (NAT de 4G), o par usa o servidor de salas (Cloudflare Worker
 gratuito) como ponte. O solo não muda: sem sala ativa nenhum código de rede executa. Detalhe em
 `docs/multiplayer.md`.
 
-**Horda Javali (0.5.0):** segundo modo, escolhido pelo anfitrião na sala (1 a 4 jogadores; não existe no menu
-solo). Mato Grosso; os caçadores defendem o **celeiro** e o seu estoque de milho (100% → 0%, que ocupa o
-lugar da saúde da lavoura em todo o caminho de dados) contra ondas de javalis definidas em `data/horde.json`,
-a última com cachaço alfa. Os javalis correm direto ao celeiro e não fogem; fêmeas, machos e alfa investem
-pelas regras de hoje. Vitória: todas as ondas abatidas. Derrota: estoque em 0 ou todos os caçadores caídos.
-Todas as armas, reserva de munição infinita, prêmio de abate reduzido, bônus de defesa na vitória, nunca conta
-para a progressão. `HuntRequest.mode` (`&"contract"` | `&"horde"`) liga o modo; com `&"contract"` nenhum código
-de horda executa. Contrato completo: `docs/horda.md`.
+**Horda Javali** tem duas entradas. **Horda solo** abre a preparação offline para um jogador.
+Em **Jogar com amigos**, o anfitrião escolhe o modo na sala de 1 a 4 jogadores.
+Em Mato Grosso, o objetivo é defender o estoque de milho do celeiro até vencer todas as ondas.
+A partida termina em derrota se o estoque zerar ou se todos os caçadores caírem.
+O nível 1 oferece 8 ondas e munição infinita. O nível 2 tem 10 ondas, caixas de reabastecimento,
+munição limitada e um chefão. Os dois usam `data/horde.json` e `HuntRequest.mode == &"horde"`.
+Abates e bônus de defesa rendem dinheiro sem avançar contratos. Veja [Horda Javali](horda.md).
 
 ---
 
@@ -574,7 +573,8 @@ func is_contract_unlocked(map_id: StringName, index: int) -> bool
 func is_contract_completed(map_id: StringName, index: int) -> bool
 func get_stats() -> Dictionary                            # cópia do bloco "stats" do save
 # ponte com a caçada
-func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest   # stub: HuntRequest.make_debug(map_id, contract_index)
+func build_hunt_request(map_id: StringName, contract_index: int) -> HuntRequest
+func build_solo_horde_request(level: int) -> HuntRequest
 func kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool, map_id: StringName, contract_index: int) -> int   # stub 0
 func contract_bonus(map_id: StringName, contract_index: int, crop_health_pct: float) -> int                                                       # stub 0
 func horde_kill_reward(type_id: StringName, weight_kg: float, killing_zone: StringName, one_shot: bool) -> int   # stub 0; docs/horda.md §10.1
@@ -612,6 +612,7 @@ API e ids em §7.8. Stub: tudo no-op, `has_sound()` → `false`.
 ```gdscript
 var selected_map_id: StringName = &"mato_grosso"
 var selected_contract_index: int = 0
+var solo_horde_level: int = 0  # 0 para contratos, 1 ou mais para Horda solo
 var last_result: HuntResult = null
 
 func goto(scene_path: String) -> void                 # despausa a árvore, release_all_actions, música (Sfx.play_music se a cena está em game.music.scenes, senão Sfx.stop_music com game.music.fade_out_s), change_scene_to_file deferred
@@ -619,6 +620,7 @@ func get_current_scene_path() -> String
 func scene_has_music(scene_path: String) -> bool      # true se game.json "music.scenes" lista a cena
 func set_pending_request(request: HuntRequest) -> void
 func get_pending_request() -> HuntRequest             # null se não houver; NÃO consome
+func prepare_solo_horde(level: int = 1) -> void
 func start_hunt(request: HuntRequest) -> void         # set_pending_request + goto(ScenePaths.HUNT)
 func finish_hunt(result: HuntResult) -> void          # last_result = result; Profile.apply_hunt_result(result); goto(ScenePaths.RESULT)
 ```
@@ -2968,9 +2970,9 @@ Cena principal: `res://src/ui/boot/boot.tscn`. Troca **sempre** por `Router.goto
 | Cena (`ScenePaths`) | Arquivo | Dono | Botões (nós com nome único `%`) → destino |
 |---|---|---|---|
 | `BOOT` | `src/ui/boot/boot.tscn` | systems | `%StartButton` (tela cheia, "Toque para começar"): `Sfx.unlock_audio()`, tela cheia em toque, → `MAIN_MENU` |
-| `MAIN_MENU` | `src/ui/main_menu/main_menu.tscn` | systems | `%PlayButton` → `MAP_SELECT`; `%FriendsButton` ("Jogar com amigos (beta)"; sempre visível desde a F6) → `LOBBY`; `%ShopButton` → `SHOP`; `%DonateButton` → `DONATE`; `%SettingsButton` → `SETTINGS`; mostra `%MoneyLabel`, `%GoldLabel` |
+| `MAIN_MENU` | `src/ui/main_menu/main_menu.tscn` | systems | `%PlayButton` → `MAP_SELECT` · `%SoloHordeButton` → `PREPARATION` (Horda solo) · `%FriendsButton` ("Jogar com amigos (beta)"; sempre visível desde a F6) → `LOBBY`; `%ShopButton` → `SHOP`; `%DonateButton` → `DONATE`; `%SettingsButton` → `SETTINGS`; mostra `%MoneyLabel`, `%GoldLabel` |
 | `MAP_SELECT` | `src/ui/map_select/map_select.tscn` | systems | botões gerados `Map_<map_id>` (indisponível: desabilitado, "Em breve") → seta `Router.selected_map_id` → `PREPARATION`; `%BackButton` |
-| `PREPARATION` | `src/ui/preparation/preparation.tscn` | systems | `Contract_<index>` (0-based; trancado = desabilitado), `%WeaponSlot0`, `%WeaponSlot1`, `%DogOption` (OptionButton), `Item_<id>` (CheckButton; sem etiqueta de tecla desde 1.4, abaixo), `%StartHuntButton` → `Router.start_hunt(Profile.build_hunt_request(...))`; `%ShopButton`; `%BackButton` → `MAP_SELECT` |
+| `PREPARATION` | `src/ui/preparation/preparation.tscn` | systems | Na Horda solo, `%HordeLevel_<level>` escolhe o nível, `%StartHuntButton` inicia o pedido de `Profile.build_solo_horde_request` e `%BackButton` volta ao menu. Nos contratos, `Contract_<index>` (0-based; trancado = desabilitado), `%WeaponSlot0`, `%WeaponSlot1`, `%DogOption` (OptionButton), `Item_<id>` (CheckButton; sem etiqueta de tecla desde 1.4, abaixo), `%StartHuntButton` → `Router.start_hunt(Profile.build_hunt_request(...))`; `%ShopButton`; `%BackButton` → `MAP_SELECT` |
 | `HUNT` | `src/hunt/hunt.tscn` | B | — |
 | `RESULT` | `src/ui/result/result.tscn` | systems | lê `Router.last_result`: resultado, lista de abates (tipo, kg, R$), bônus, total, lavoura %. `%ContinueButton` → `SHOP` (em sala: `LOBBY`); `%RetryButton` → `PREPARATION`; `%MenuButton` → `MAIN_MENU` |
 | `SHOP` | `src/ui/shop/shop.tscn` | systems | abas Armas/Equipamentos/Cães; `Buy_<id>`; `%NextHuntButton` → `PREPARATION`; `%BackButton` → `MAIN_MENU` |

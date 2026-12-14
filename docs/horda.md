@@ -15,10 +15,10 @@ do jogador em PT-BR (exatamente como na §12).
 
 ## 1. O modo em uma página
 
-- Só no multiplayer: o anfitrião escolhe na sala (`src/ui/lobby`) o modo **"Contrato"** (o de hoje) ou
-  **"Horda Javali"**. Vale com 1 a 4 jogadores na sala. Não aparece no menu solo.
-- O modo é propriedade do `HuntRequest` (`mode`: `&"contract"` padrão, `&"horde"`). A caçada em horda funciona
-  **offline** com `HuntRequest.make_debug(&"mato_grosso", 0, Ids.MODE_HORDE)` (testes, bot, sandboxes).
+- **Horda solo** abre a preparação pelo menu principal, sem servidor ou sala. Os dois níveis ficam disponíveis
+  desde o primeiro jogo. Escolha um nível, confira o equipamento e pressione **Iniciar horda**.
+- Em **Jogar com amigos**, o anfitrião escolhe **Contrato** ou **Horda Javali** na sala de 1 a 4 jogadores.
+- Os dois caminhos usam `HuntRequest.mode == &"horde"`. O modo padrão continua sendo `&"contract"`.
 - Mapa: Mato Grosso. O objetivo é o **celeiro** (prop `barn`, hoje em (38, -88), yaw 0). O celeiro tem um
   **estoque de milho** 100% → 0%, que ocupa o lugar da saúde da lavoura em todo o caminho de dados
   (`CropManager`, `crop_health_changed`, `crop_under_attack`, `crop u16` do snapshot, `EV_HUNT_END`,
@@ -503,9 +503,19 @@ atual pressionado; ao apertar → `Net.host_select_mode(...)`, falhou → `ui_er
 | `LoadoutPanel` | como hoje | `set_weapons_locked("Na Horda Javali todos levam todas as armas, com munição infinita.")` |
 | `%StartButton` | `"Iniciar caçada"` | `"Iniciar horda"` |
 
-`LoadoutPanel` ganha `func set_weapons_locked(text: String) -> void` (`""` destrava): desabilita
-`%WeaponSlot0`/`%WeaponSlot1` e mostra `text` em `%WeaponsLockedLabel`. A Preparação não chama. `_begin_hunt`
-não muda (o `Net` grava o modo, §9.1).
+`LoadoutPanel.set_weapons_locked(text)` oculta e desabilita os dois espaços de armas de contrato.
+A sala e a preparação solo mostram a regra de munição em `%WeaponsLockedLabel`. Uma string vazia
+restaura a seleção de armas.
+
+#### Preparação solo
+
+`%SoloHordeButton` chama `Router.prepare_solo_horde()`. O nível inicial é 1. Os botões
+`%HordeLevel_<level>` refletem os níveis de `Data.get_horde_level`. A escolha fica em
+`Router.solo_horde_level` durante a preparação, a loja, a partida e o resultado. Entrar no menu
+principal, na seleção de mapa ou na sala zera esse campo. O mapa e o contrato anteriores ficam intactos.
+
+`%StartHuntButton` inicia `Profile.build_solo_horde_request(level)` com um jogador, o mapa do nível,
+o cão, os itens e as melhorias do perfil. O pedido é recusado se o nível ou mapa estiver indisponível.
 
 ### 10.3 Resultado (`src/ui/result/result.gd`), com `result.is_horde()`
 
@@ -518,8 +528,9 @@ não muda (o `Net` grava o modo, §9.1).
 | Linha nova | `_value_row("Ondas vencidas", "%d de %d")` (`horde_waves_cleared`, `horde_wave_count`) |
 | Estoque | `"Celeiro preservado"` no lugar de `"Lavoura preservada"` |
 | Bônus | rótulo `"Bônus de defesa"`; vitória: `"Celeiro em %d%% de %s"` (máximo = `horde.victory_bonus_money`); derrota: `"Só na vitória (até %s)"` |
-| Escondidos | `%RetryButton`, a meta de "Próximo contrato liberado" e o `NO_PROGRESS_TEXT` |
-| `%ContinueButton` | como hoje (em sala: "Voltar à sala") |
+| `%RetryButton` | **Repetir horda** volta à preparação do mesmo nível no solo. Oculto em rede e após desconexão. |
+| Escondidos | A meta de "Próximo contrato liberado" e o `NO_PROGRESS_TEXT` |
+| `%ContinueButton` | No solo, abre a loja com **Voltar à horda**. Em sala, exibe **Voltar à sala**. |
 
 ---
 
@@ -699,14 +710,14 @@ S1 — Escopo: `data/horde.json` (seed §3.2), validação (§3.1), `Data.get_ho
 S2 — Escopo: seletor de modo e estado de horda no lobby, `LoadoutPanel.set_weapons_locked`, tela de resultado
 de horda. Arquivos: `src/ui/lobby/lobby.gd`, `src/ui/common/loadout_panel.gd`, `src/ui/result/result.gd`,
 `src/ui/result/debug/result_horde_sandbox.gd|.tscn` (novo).
-Fora: menu solo, Preparação, `apply_hunt_result`, `RewardCalculator`, `data/maps.json`.
+Fora da etapa original de lobby: `apply_hunt_result`, `RewardCalculator`, `data/maps.json`.
 Aceite:
 - `check_scripts` verde; `Data.get_load_errors()` vazio com o seed; cada regra de §3.1 quebrada à mão gera erro.
 - `Profile.horde_kill_reward(&"boar", 132.0, &"vital", true) == 217`; `Profile.horde_bonus(87.0) == 2610`;
   `apply_hunt_result` de um `HuntResult` de horda vencido credita `total_money` e não muda
   `get_unlocked_contract_count`.
 - `tools/godot.sh --headless --path . res://src/ui/result/debug/result_horde_sandbox.tscn`: títulos, "Ondas
-  vencidas: 5 de 8", "Celeiro preservado", "Bônus de defesa" e `%RetryButton` invisível, para cada desfecho.
+  vencidas: 5 de 8", "Celeiro preservado", "Bônus de defesa" e `%RetryButton` disponível apenas no solo.
 - Lobby a 1280×720 e 2340×1080: `%ModeContractButton`/`%ModeHordeButton` só para o anfitrião, ≥ 64 px;
   `%ModeLabel` para todos; em horda contratos escondidos e `%WeaponSlot0/1` desabilitados.
 - `flow_test` do contrato sem mudança.
@@ -738,10 +749,9 @@ Aceite:
   tiro real do bot) → `VICTORY` com as checagens de B (c); H2 (bot parado, `debug_set_crop_health(5)` após 30 s)
   → `DEFEAT_CROP`; H3 nenhum `wander`/`flee` durante H1; H4 reserva constante depois de 3 recargas. Os 4
   cenários do contrato inalterados.
-- `flow_test`: rota nova a partir do menu: `Router.start_hunt(HuntRequest.make_debug(&"mato_grosso", 0,
-  Ids.MODE_HORDE))` → `hunt_started` → `debug_force_end(VICTORY)` → `RESULT` com `Profile.get_money()` +=
-  `Profile.horde_bonus(100.0)`, contratos desbloqueados iguais, `%RetryButton` invisível → `%ContinueButton` →
-  `SHOP`. A rota do contrato não muda.
+- `flow_test` abre a Horda solo pelo menu nos dois níveis, inicia a partida offline e confere o bônus de
+  vitória, a preservação dos contratos, a loja e a repetição do segundo nível. Ao sair para o menu,
+  **Jogar** abre a seleção de mapa e a preparação normal.
 - As 4 suítes, `net_unit` e `net_test` terminam sozinhas com o código de saída certo.
 
 ---
@@ -755,4 +765,4 @@ Aceite:
   (melhor onda alcançada)?
 - **Q4 — Ceva na horda:** a ceva de milho tira até 4 javalis do celeiro por 45 s. Mantém ou desliga em horda?
 - **Q5 — Renascimento:** sem renascer, uma sala de 1 jogador perde na primeira morte. Aceita para a 0.5.0?
-- **Q6 — Horda no menu solo** fica para depois (o código já roda offline; seria só a entrada de menu).
+- **Q6 — Horda solo** disponível pelo menu principal desde o primeiro jogo (§10.2).

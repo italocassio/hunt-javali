@@ -824,9 +824,7 @@ func _step_knife_hunt() -> void:
 
 
 # --------------------------------------------------------------------------------------------
-# Horde route (docs/horda.md section 14): menu -> hunt in horde mode -> result -> shop. The contract route above
-# is untouched. The horde hunt is started through Router.start_hunt with the debug request (the room is the
-# only way to pick the mode in the UI, and it needs a server).
+# Solo Horde via the menu, with no room or server.
 # --------------------------------------------------------------------------------------------
 
 func _find_label(text: String) -> Label:
@@ -842,9 +840,38 @@ func _find_label(text: String) -> Label:
 	return null
 
 
+var _previous_map: StringName
+var _previous_contract: int
 var _horde_money_before: int = 0
 var _horde_unlocked_before: int = 0
 var _horde_completed_before: Array[bool] = []
+
+
+func _start_solo_horde(level: int) -> bool:
+	_previous_map = Router.selected_map_id
+	_previous_contract = Router.selected_contract_index
+	if not _press("SoloHordeButton") or not await _wait_scene(ScenePaths.PREPARATION):
+		return false
+	_t.call("eq", Router.solo_horde_level, 1, "inicia no primeiro nivel")
+	_t.call("ok", _node("Contract_0") == null, "sem selecao de contratos na horda")
+	_t.call("ok", _node("WeaponsLockedLabel").is_visible_in_tree(), "regras do arsenal visiveis")
+	_t.call("ok", _button("WeaponSlot0").disabled and _button("WeaponSlot1").disabled, "slots de contrato bloqueados")
+	_t.call("ok", _node("DogOption").is_visible_in_tree(), "seletor de cao disponivel")
+	var selection: String = "HordeLevel_%d" % level
+	if not _press(selection):
+		return false
+	if level == 2:
+		if not _press("ShopButton") or not await _wait_scene(ScenePaths.SHOP):
+			return false
+		if not _press("NextHuntButton") or not await _wait_scene(ScenePaths.PREPARATION):
+			return false
+	_t.call("ok", _button(selection).button_pressed, "mantem selecao do nivel")
+	if not _press("StartHuntButton"):
+		return false
+	var req: HuntRequest = Router.get_pending_request()
+	_t.call("ok", not Net.is_active() and not Net.is_in_room(), "partida offline")
+	_t.call("ok", req != null and req.is_horde() and req.player_count == 1 and req.horde_level == level, "pedido de horda solo")
+	return req != null
 
 
 func _step_horde_hunt() -> void:
@@ -858,9 +885,8 @@ func _step_horde_hunt() -> void:
 		_horde_completed_before.append(Profile.is_contract_completed(&"mato_grosso", i))
 	_started_signals = 0
 	_ended.clear()
-	var req: HuntRequest = HuntRequest.make_debug(&"mato_grosso", 0, Ids.MODE_HORDE)
-	_t.call("ok", req.is_horde(), "pedido de horda")
-	Router.start_hunt(req)
+	if not await _start_solo_horde(1):
+		return
 	if not await _wait_scene(ScenePaths.HUNT, 30.0):
 		return
 	var hunt: HuntController = _scene() as HuntController
@@ -917,7 +943,7 @@ func _step_horde_result() -> void:
 	_t.call("ok", _find_label("Celeiro preservado") != null, "linha 'Celeiro preservado'")
 	var retry: Button = _button("RetryButton")
 	if retry != null:
-		_t.call("eq", retry.is_visible_in_tree(), false, "%RetryButton invisivel na horda")
+		_t.call("eq", retry.is_visible_in_tree(), true, "%RetryButton visivel na horda solo")
 	var cont: Button = _button("ContinueButton")
 	if cont != null:
 		_t.call("ok", cont.is_visible_in_tree(), "%ContinueButton visivel")
@@ -929,7 +955,18 @@ func _step_horde_back_to_menu() -> void:
 	if _scene_path() != ScenePaths.SHOP:
 		_t.call("fail", "pre-condicao: nao esta na loja (%s)" % _scene_path())
 		return
-	if _press("BackButton"):
+	_t.call("eq", Router.selected_map_id, _previous_map, "mantem mapa dos contratos")
+	_t.call("eq", Router.selected_contract_index, _previous_contract, "mantem contrato anterior")
+	_t.call("eq", _button("NextHuntButton").text, "VOLTAR À HORDA", "loja preserva modo")
+	if not _press("BackButton") or not await _wait_scene(ScenePaths.MAIN_MENU):
+		return
+	_t.call("eq", Router.solo_horde_level, 0, "menu encerra selecao de horda")
+	if not _press("PlayButton") or not await _wait_scene(ScenePaths.MAP_SELECT):
+		return
+	if not _press("Map_mato_grosso") or not await _wait_scene(ScenePaths.PREPARATION):
+		return
+	_t.call("ok", _node("Contract_0") != null and not _button("WeaponSlot0").disabled, "contratos e equipamento restaurados")
+	if _press("BackButton") and await _wait_scene(ScenePaths.MAP_SELECT) and _press("BackButton"):
 		await _wait_scene(ScenePaths.MAIN_MENU)
 
 
@@ -949,9 +986,8 @@ func _step_horde2_hunt() -> void:
 		_horde_completed_before.append(Profile.is_contract_completed(&"mato_grosso", i))
 	_started_signals = 0
 	_ended.clear()
-	var req: HuntRequest = HuntRequest.make_debug(&"mato_grosso", 0, Ids.MODE_HORDE, 2)
-	_t.call("ok", req.is_horde() and req.horde_level == 2, "pedido de horda Nivel 2")
-	Router.start_hunt(req)
+	if not await _start_solo_horde(2):
+		return
 	if not await _wait_scene(ScenePaths.HUNT, 30.0):
 		return
 	var hunt: HuntController = _scene() as HuntController
@@ -1012,11 +1048,14 @@ func _step_horde2_result() -> void:
 	_t.call("ok", _find_label("Horda Javali · %s  |  %s" % [level_name, map_name]) != null, "cabecalho 'Horda Javali · %s  |  %s'" % [level_name, map_name])
 	var retry: Button = _button("RetryButton")
 	if retry != null:
-		_t.call("eq", retry.is_visible_in_tree(), false, "%RetryButton invisivel na horda")
+		_t.call("eq", retry.is_visible_in_tree(), true, "%RetryButton visivel na horda solo")
 	var cont: Button = _button("ContinueButton")
 	if cont != null:
 		_t.call("ok", cont.is_visible_in_tree(), "%ContinueButton visivel")
-	if _press("ContinueButton"):
+	if not _press("RetryButton") or not await _wait_scene(ScenePaths.PREPARATION):
+		return
+	_t.call("ok", _button("HordeLevel_2").button_pressed, "repetir preserva nivel 2")
+	if _press("ShopButton"):
 		await _wait_scene(ScenePaths.SHOP)
 
 

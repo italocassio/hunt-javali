@@ -84,7 +84,7 @@ func _ready() -> void:
 	footer.add_child(donate)
 	donate.pressed.connect(func() -> void: Router.goto(ScenePaths.DONATE))
 	footer.add_child(UiKit.spacer())
-	var next: Button = UiKit.button("Próxima caçada", "PrimaryButton", 80, &"play")
+	var next: Button = UiKit.button("Voltar à horda" if Router.solo_horde_level > 0 else "Próxima caçada", "PrimaryButton", 80, &"play")
 	next.custom_minimum_size.x = 340
 	UiKit.mark(next, self, "NextHuntButton")
 	footer.add_child(next)

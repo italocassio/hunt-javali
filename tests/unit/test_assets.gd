@@ -4,7 +4,7 @@ extends "res://tests/lib/test_case.gd"
 
 const WEAPON_IDS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006", &"rifle_338", &"dual_berettas"]
 ## Count the model separately so a more detailed glove cannot satisfy the HD target.
-const HD_WEAPONS: Array[StringName] = [&"shotgun_12", &"rifle_308", &"rifle_3006"]
+const HD_WEAPONS: Array[StringName] = [&"carbine_22", &"shotgun_12", &"rifle_308", &"rifle_3006"]
 const HD_WEAPON_MIN_TRIS: int = 16001
 const HD_WEAPON_MAX_TRIS: int = 24000
 const WEAPON_MAX_TRIS: int = 10000
@@ -384,6 +384,39 @@ func test_dog_visual_contract() -> void:
 # Weapons
 # --------------------------------------------------------------------------------------------
 
+func test_carbine_exchanges_magazines_and_resets_on_cancel() -> void:
+	var view := _spawn(ScenePaths.weapon_view(Ids.W_CARBINE_22)) as WeaponViewBase
+	view.setup(Ids.W_CARBINE_22)
+	view.set_process(false)
+	var box := view.get_node("Gun/Mover") as MeshInstance3D
+	var glove := view.get_node("Gun/LeftArm") as MeshInstance3D
+	var support := view.get_node("Gun/RightArm") as MeshInstance3D
+	var rest := box.transform
+	var first := box.mesh
+	var duration := float(Data.get_weapon(Ids.W_CARBINE_22)["reload_s"])
+	eq(glove.get_blend_shape_count(), 1, "a mão tem uma pose de preensão")
+	view.play_reload(duration)
+	view.call("_process", duration * 0.26)
+	var grasp := glove.transform.affine_inverse() * box.transform
+	for portion: float in [0.10, 0.14, 0.14]:
+		view.call("_process", duration * portion)
+		ok(grasp.is_equal_approx(glove.transform.affine_inverse() * box.transform), "pente acompanha a mão")
+		ok(box.position.y < rest.origin.y - 0.035, "pente desencaixado")
+		ok(support.transform.is_equal_approx(Transform3D.IDENTITY), "mão de apoio firme")
+	near(glove.get_blend_shape_value(0), 1.0, 0.001, "dedos fechados")
+	ok(box.mesh != first, "a mão traz o segundo pente")
+	view.stop_reload()
+	ok(box.mesh == first and box.transform.is_equal_approx(rest), "cancelamento restaura o pente original")
+	ok(glove.transform.is_equal_approx(Transform3D.IDENTITY), "retorno da mão")
+	near(glove.get_blend_shape_value(0), 0.0, 0.001, "dedos em repouso")
+	view.play_reload(duration)
+	view.call("_process", duration + 0.01)
+	ok(box.mesh != first and box.transform.is_equal_approx(rest), "mesmo com salto de tempo o segundo pente fica encaixado")
+	view.play_reload(duration)
+	view.call("_process", duration)
+	ok(box.mesh == first and box.transform.is_equal_approx(rest), "o ciclo seguinte reutiliza as malhas")
+
+
 func test_weapon_views_contract() -> void:
 	for id: StringName in WEAPON_IDS:
 		var path: String = ScenePaths.weapon_view(id)
@@ -412,7 +445,8 @@ func test_weapon_views_contract() -> void:
 			ok(right.mesh == left.mesh, "as duas instâncias compartilham a malha")
 			ok(weapon_tris >= 2 * HD_WEAPON_MIN_TRIS, "mais de 16 mil triângulos por peça")
 		elif id in HD_WEAPONS:
-			ok(weapon_tris >= HD_WEAPON_MIN_TRIS, "%s: %d triangulos sem bracos (>= %d)" % [id, weapon_tris, HD_WEAPON_MIN_TRIS])
+			var minimum := 18001 if id == Ids.W_CARBINE_22 else HD_WEAPON_MIN_TRIS
+			ok(weapon_tris >= minimum, "%s: %d triangulos sem bracos (>= %d)" % [id, weapon_tris, minimum])
 		ok(weapon_tris <= limit, "%s: %d triangulos sem bracos (<= %d)" % [id, weapon_tris, limit])
 		ok(arm_tris <= ARMS_MAX_TRIS, "%s: %d triangulos nos bracos (<= %d)" % [id, arm_tris, ARMS_MAX_TRIS])
 		var weapon_materials: int = _unique_materials(meshes).size()

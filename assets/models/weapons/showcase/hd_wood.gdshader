@@ -19,6 +19,7 @@ uniform float ring_amount = 0.50;        // strength of the thin dark ring lines
 uniform float smoke_amount = 0.70;       // strength of the dark smoky patches
 uniform float tone_amount = 0.85;        // mid to light tone drift
 uniform float checker_freq = 560.0;      // grooves per metre
+uniform float panel_trim = 0.0;
 uniform float checker_slope = 0.5;
 uniform vec4 grip_panel = vec4(0.2805, -0.0750, 0.0300, 0.0200);   // centre s, centre y, half length, half width
 uniform float grip_angle = -1.0;
@@ -143,7 +144,7 @@ void fragment() {
 	// soft mask: checkering relief fades out over 4.5 mm toward the panel edge, no step in colour or normal
 	float pm = 1.0 - smoothstep(-0.0045, 0.0004, sd);
 	float panel = pm * pm * side * (1.0 - max(ebony, spacer));
-	float border = 0.0;
+	float border = panel_trim * (1.0 - smoothstep(0.0004, 0.0014, abs(sd))) * side;
 	vec3 nobj = n;
 	if (panel > 0.0) {
 		vec3 dm = diamonds(puv, checker_freq);

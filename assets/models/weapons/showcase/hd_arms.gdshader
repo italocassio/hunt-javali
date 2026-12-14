@@ -6,6 +6,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 //   UV2.x roughness          UV2.y feature (0 shirt, 1 glove, 2 glove cuff, 3 skin, 4 button/prop, 5 stitched seam) + wear/2
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform float fill_light = 0.0;
 uniform float twill_freq = 520.0;        // diagonal ridges per metre on the shirt
 uniform float twill_amount : hint_range(0.0, 0.5) = 0.16;
 uniform float dust_amount : hint_range(0.0, 1.0) = 0.55;
@@ -26,6 +27,7 @@ vec3 srgb_to_linear(vec3 c) {
 void fragment() {
 	vec3 base = srgb_to_linear(COLOR.rgb);
 	float ao = COLOR.a;
+	if (OUTPUT_IS_SRGB) { base = mix(base, COLOR.rgb, fill_light); }
 	float rough = UV2.x;
 	float feat = floor(UV2.y + 0.01);
 	float shirt = 1.0 - step(0.5, feat);

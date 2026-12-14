@@ -952,8 +952,11 @@ Ids: `carbine_22`, `shotgun_12`, `rifle_308`, `rifle_3006`, `rifle_338`, `dual_b
 - Inclui braços (manga cáqui, mãos com luvas). Comprimento: .22 ≈ 0,95 m; 12 ≈ 1,0 m; rifles ≈ 1,1 m; luneta
   visível no .308/.30-06/.338.
 - Em primeira pessoa, a 12, a .308 e a .30-06 usam de 16 001 a 24 000 triângulos cada, somando
-  `Gun/Body` e `Gun/Mover`. A .22 e a .338 usam até 10 000 cada. Os dois braços com luvas têm
+  `Gun/Body` e `Gun/Mover`. A .22 usa de 18 001 a 24 000 e a .338 usa até 10 000. Os dois braços com luvas têm
   orçamento próprio de até 12 000 triângulos no total. A terceira pessoa usa malhas simplificadas.
+- A .22 usa duas malhas de pente em cache. Somente uma aparece em `Gun/Mover` por vez. Na recarga de
+  1,8 s, a luva fecha os dedos com o blend shape `Grasp` e acompanha a peça. A troca ocorre fora do quadro.
+  O cancelamento restaura a peça inicial. O `Weapon` continua responsável pelo saldo de até 10 tiros.
 - As Berettas duplas ocupam uma vaga. Cada mão usa uma instância da mesma malha de 19 484 triângulos.
   Cada disparo aceito alterna o lado do clarão e do recuo. A opção de mão esquerda espelha o conjunto.
   A recarga de 2,4 s repõe as duas juntas, até o limite combinado de 20 tiros. A reserva inicial é de

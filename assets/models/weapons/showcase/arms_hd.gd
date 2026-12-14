@@ -8,7 +8,7 @@ extends RefCounted
 ## small spec per gun, then shifted by the gun's hip origin, so the meshes are in the same camera space as
 ## RHAND / LHAND and drop into weapon_view.gd as the RightArm / LeftArm meshes (children of Gun).
 ##
-## Rigid arms, no skeleton: an animation moves a whole arm. reach() swings it about its (off-screen)
+## The .22 adds a finger blend shape to the rigid arm poses. reach() swings an arm about its (off-screen)
 ## shoulder so a point of the hand lands on a target (bolt knob, magazine); the sleeve follows out of view.
 
 const HDMesh := preload("res://assets/models/weapons/showcase/hd_mesh.gd")
@@ -20,6 +20,7 @@ const Rifle338HD := preload("res://assets/models/weapons/showcase/rifle_338_hd.g
 const SHADER: Shader = preload("res://assets/models/weapons/showcase/hd_arms.gdshader")
 
 const RING_POINTS: int = 16
+const CARBINE_RINGS: int = 24
 const FINGER_SIDES: int = 12
 const AO_RAYS: int = 6
 const AO_RADIUS: float = 0.05
@@ -72,12 +73,12 @@ const SPECS: Dictionary = {
 			Vector3(0.004, -0.0560, -0.3565), Vector3(0.000, -0.0610, -0.3605)],
 		"thumb_r": [Vector3(0.026, -0.058, -0.256), Vector3(0.026, -0.046, -0.270), Vector3(0.025, -0.035, -0.284),
 			Vector3(0.024, -0.027, -0.296), Vector3(0.023, -0.022, -0.305)],
-		"fore": Vector3(0.0, -0.0195, -0.500),
-		"fore_half": Vector2(0.0148, 0.0172),
+		"fore": CarbineHD.LHAND - CarbineHD.HIP_ORIGIN,
+		"fore_half": Vector2(0.014, 0.016),
 		"r_elbow": CarbineHD.HIP_ORIGIN + Vector3(0.24, -0.23, -0.03),
 		"r_shoulder": CarbineHD.HIP_ORIGIN + Vector3(0.20, -0.42, 0.37),
-		"l_elbow": CarbineHD.HIP_ORIGIN + Vector3(-0.25, -0.216, -0.28),
-		"l_shoulder": CarbineHD.HIP_ORIGIN + Vector3(-0.36, -0.396, 0.04),
+		"l_elbow": CarbineHD.HIP_ORIGIN + Vector3(-0.185, -0.248, -0.277),
+		"l_shoulder": CarbineHD.HIP_ORIGIN + Vector3(-0.34, -0.430, 0.04),
 		"knob": Vector3(0.0418, -0.0298, -0.313),
 		"mag": Vector3(0.0, -0.060, -0.448),
 	},
@@ -172,8 +173,12 @@ static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector
 	var left: HDMesh = HDMesh.new()
 	right.xf = Transform3D(Basis.IDENTITY, o)
 	left.xf = Transform3D(Basis.IDENTITY, o)
-	_right_arm(right, spec)
-	_left_arm(left, spec)
+	if id == &"carbine_22":
+		_carbine_grip(right, spec)
+		_carbine_support(left, spec)
+	else:
+		_right_arm(right, spec)
+		_left_arm(left, spec)
 	var built_r: Dictionary = right.build()
 	var built_l: Dictionary = left.build()
 	var faces: PackedVector3Array = right.get_faces().duplicate()
@@ -191,10 +196,17 @@ static func build(spec: Dictionary, occluders: PackedVector3Array = PackedVector
 	HDMesh.bake_ao(built_r, tm, AO_RAYS, AO_RADIUS, 0.6, 0.6, near)
 	HDMesh.bake_ao(built_l, tm, AO_RAYS, AO_RADIUS, 0.6, 0.6, near)
 	var mats: Dictionary = {0: get_material()}
+	if id == &"carbine_22":
+		var cloth := get_material().duplicate() as ShaderMaterial
+		cloth.set_shader_parameter(&"fill_light", 0.32)
+		mats[0] = cloth
 	var mesh_r: ArrayMesh = ArrayMesh.new()
 	HDMesh.commit(built_r, mesh_r, mats)
 	var mesh_l: ArrayMesh = ArrayMesh.new()
-	HDMesh.commit(built_l, mesh_l, mats)
+	if id == &"carbine_22":
+		_commit_support(built_l["surfaces"][0], mesh_l, mats[0], spec["fore"] + o)
+	else:
+		HDMesh.commit(built_l, mesh_l, mats)
 	# A cached alternative keeps the visual token attached to the glove without
 	# another draw node or a per-frame mesh allocation.
 	var mesh_feed: ArrayMesh = mesh_l
@@ -256,6 +268,108 @@ static func reach(pivot: Vector3, hand: Vector3, target: Vector3, weight: float,
 static func _wrap(fr: Transform3D, half: Vector2, theta_deg: float, h: float, rho: float) -> Vector3:
 	var t: float = deg_to_rad(theta_deg)
 	return fr * Vector3(cos(t) * (half.x + rho), sin(t) * (half.y + rho), h)
+
+
+## One cached blend shape closes the thumb and fingers against the smaller
+## prop during the exchange. The heel, cuff and forearm retain their volume.
+static func _commit_support(data: Dictionary, mesh: ArrayMesh, mat: Material, centre: Vector3) -> void:
+	var base: Array = []
+	base.resize(Mesh.ARRAY_MAX)
+	base[Mesh.ARRAY_VERTEX] = data["pos"]
+	base[Mesh.ARRAY_NORMAL] = data["nrm"]
+	base[Mesh.ARRAY_TEX_UV] = data["uv"]
+	base[Mesh.ARRAY_TEX_UV2] = data["uv2"]
+	base[Mesh.ARRAY_COLOR] = data["col"]
+	base[Mesh.ARRAY_INDEX] = data["idx"]
+	var closed: Array = []
+	closed.resize(Mesh.ARRAY_MAX)
+	var vertices: PackedVector3Array = data["pos"].duplicate()
+	var normals: PackedVector3Array = data["nrm"].duplicate()
+	for i in vertices.size():
+		var v := vertices[i] - centre
+		var u := clampf((v.y + 0.034) / 0.029, 0.0, 1.0)
+		var curl := smoothstep(0.0, 1.0, u)
+		var side := smoothstep(-0.008, 0.008, v.x)
+		var inset := lerpf(0.010, -0.008, side)
+		v.x += inset * curl
+		v.y -= 0.004 * curl * smoothstep(0.011, 0.032, absf(v.z))
+		v.z *= 1.0 - 0.14 * curl
+		vertices[i] = centre + v
+		var normal := normals[i]
+		normal.y -= normal.x * inset * 6.0 * u * (1.0 - u) / 0.029
+		normals[i] = normal.normalized()
+	closed[Mesh.ARRAY_VERTEX] = vertices
+	closed[Mesh.ARRAY_NORMAL] = normals
+	mesh.add_blend_shape(&"Grasp")
+	mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, base, [closed])
+	mesh.surface_set_material(0, mat)
+
+
+## The .22 has a shallow stock. Shape the glove around its curved underside
+## instead of wrapping three parallel fingers around a vertical ellipse.
+static func _carbine_grip(k: HDMesh, spec: Dictionary) -> void:
+	var o: Vector3 = spec["origin"]
+	var palm: Array = [
+		[Vector3(0.020, -0.070, -0.310), 0.033, 0.012],
+		[Vector3(0.026, -0.067, -0.295), 0.039, 0.015],
+		[Vector3(0.030, -0.065, -0.274), 0.039, 0.018],
+		[Vector3(0.036, -0.063, -0.255), 0.035, 0.020],
+		[Vector3(0.045, -0.065, -0.240), 0.033, 0.022],
+	]
+	_arm_tube(k, palm, Vector3(0.056, -0.072, -0.225), spec["r_elbow"] - o,
+			spec["r_shoulder"] - o, Vector3(0, -0.89, 0.45), 1.0, CARBINE_RINGS)
+	_paint(k, GLOVE)
+	# Overlap the knuckles on the far side. Stagger the fingertips against the wood.
+	for i in 3:
+		var u := float(i)
+		var z := -0.312 + u * 0.0185
+		var y := -0.078 - u * 0.013 + u * u * 0.003
+		var tip := -0.052 - u * 0.010
+		_finger(k, [
+			Vector3(0.028, -0.067 - u * 0.009, z + 0.012),
+			Vector3(0.021, y, z),
+			Vector3(0.007, y - 0.011, z - 0.001),
+			Vector3(-0.011, y - 0.010, z - 0.005),
+			Vector3(-0.021, y + 0.001, z - 0.004),
+			Vector3(-0.024, tip - 0.009, z + 0.001),
+			Vector3(-0.022, tip, z + 0.007 + 0.002 * u)
+		], 0.0100 - 0.0009 * u, Vector3.FORWARD)
+	_finger(k, spec["trigger"], 0.0095, Vector3.UP)
+	_thumb_pad(k, palm[2][0], spec["thumb_r"][1], Vector3.RIGHT, o)
+	_finger(k, spec["thumb_r"], 0.011, Vector3.RIGHT)
+
+
+## A cupped palm, with the wrist on the line of the sleeve. A long thenar
+## contour carries the thumb forward along the visible side of the stock.
+static func _carbine_support(k: HDMesh, spec: Dictionary) -> void:
+	var o: Vector3 = spec["origin"]
+	var c: Vector3 = spec["fore"]
+	var palm: Array = [
+		[c + Vector3(0.013, -0.021, -0.001), 0.037, 0.012],
+		[c + Vector3(0.002, -0.026, -0.002), 0.042, 0.015],
+		[c + Vector3(-0.013, -0.030, 0.000), 0.040, 0.016],
+		[c + Vector3(-0.026, -0.036, 0.008), 0.037, 0.019],
+		[c + Vector3(-0.037, -0.045, 0.017), 0.036, 0.024],
+	]
+	_arm_tube(k, palm, c + Vector3(-0.047, -0.056, 0.030), spec["l_elbow"] - o,
+			spec["l_shoulder"] - o, Vector3(0, -0.30, -1), -1.0, CARBINE_RINGS)
+	_paint(k, GLOVE)
+	for i in 4:
+		var u := float(i)
+		var z := -0.029 + u * 0.019
+		var y := 0.006 - 0.0015 * absf(u - 1.0)
+		_finger(k, [c + Vector3(-0.006, -0.026, z * 0.88), c + Vector3(0.006, -0.024, z),
+			c + Vector3(0.018, -0.020, z),
+			c + Vector3(0.025, -0.008, z), c + Vector3(0.024, y, z - 0.001),
+			c + Vector3(0.017, y + 0.007, z - 0.004)], 0.010 - 0.0004 * u, Vector3.FORWARD)
+	var thumb: Array = [c + Vector3(-0.036, -0.043, 0.010), c + Vector3(-0.035, -0.029, 0.022),
+		c + Vector3(-0.031, -0.014, 0.025), c + Vector3(-0.026, -0.004, 0.012),
+		c + Vector3(-0.025, 0.000, -0.006), c + Vector3(-0.023, 0.001, -0.029)]
+	_thumb_pad(k, thumb[0], thumb[2], Vector3.LEFT, o)
+	_filler(k, Basis(Vector3.UP, -0.14), c + Vector3(-0.024, -0.029, 0.006),
+			Vector3(0.019, 0.021, 0.032), o, 20, 12)
+	_finger(k, thumb, 0.0115, Vector3.LEFT)
 
 
 static func _right_arm(k: HDMesh, spec: Dictionary) -> void:
@@ -377,7 +491,15 @@ static func _arm_tube(k: HDMesh, palm: Array, wrist: Vector3, elbow: Vector3, sh
 			var mid: Vector3 = (p[0] as Vector3).cubic_interpolate(palm[i + 1][0], before, after, 0.5)
 			keys.append([mid, lerpf(p[1], palm[i + 1][1], 0.5), lerpf(p[2], palm[i + 1][2], 0.5), GLOVE, 0.0])
 	keys.append([wrist, 0.030, 0.023, GLOVE, 0.0])
-	keys.append([wrist + fdir * 0.020, 0.029, 0.021, GLOVE, 0.0])
+	if points == CARBINE_RINGS:   # bound edge and a narrow contrasting cuff stripe
+		keys.append([wrist + fdir * 0.006, 0.030, 0.023, GLOVE, 0.0])
+		keys.append([wrist + fdir * 0.010, 0.031, 0.024, GLOVE_SEAM, 0.0])
+		keys.append([wrist + fdir * 0.012, 0.032, 0.025, GLOVE_CUFF, 0.0])
+		keys.append([wrist + fdir * 0.014, 0.032, 0.025, SHIRT_CUFF, 0.0])
+		keys.append([wrist + fdir * 0.016, 0.032, 0.025, GLOVE_CUFF, 0.0])
+		keys.append([wrist + fdir * 0.028, 0.031, 0.024, GLOVE_CUFF, 0.0])
+	else:
+		keys.append([wrist + fdir * 0.020, 0.029, 0.021, GLOVE, 0.0])
 	keys.append([wrist + fdir * 0.032, 0.031, 0.0235, GLOVE_CUFF, 0.0])
 	keys.append([wrist + fdir * 0.034, 0.027, 0.020, SKIN, 0.0])
 	keys.append([wrist + fdir * 0.040, 0.0275, 0.0205, SKIN, 0.0])
